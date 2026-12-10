@@ -1,0 +1,14 @@
+{
+	"userId": "bob01doe",
+	"accessByType": [
+		{
+			"type": "resource",
+			"access": [
+				{
+					"pattern": "NAMESPACE-1/**",
+					"accessLevel": "RW"
+				}
+			]
+		}
+	]
+}

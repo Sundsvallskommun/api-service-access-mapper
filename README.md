@@ -122,6 +122,51 @@ spring:
 - **No additional setup is required** for database initialization, as long as the database connection settings are
   correctly configured.
 
+### Access control
+
+Who may read and change the access configuration (`/{municipalityId}/{namespace}/access-config/**`) is decided by
+access-mapper's own model. The lookup `/{municipalityId}/{namespace}/access/ad/{adId}` is not affected.
+
+- **Rights** are access of type `resource` in access-mapper's own namespace (`authorization.namespace`, default
+  `ACCESS_MAPPER`), given to AD groups and users like any other access. The pattern names a namespace and the groups or
+  users in it, e.g. `MY_NAMESPACE/group/<AD group GUID>` or `MY_NAMESPACE/user/**`. The level is `R` (read) or `RW`
+  (read and write).
+- **An admin of a namespace may only change that namespace.** `**` covers every namespace except access-mapper's own.
+- **access-mapper's own namespace** can only be changed by a full superuser (`**` and `ACCESS_MAPPER/**`, both `RW`),
+  so no delegated admin can create admins or superusers. Reading it takes a pattern that names it, e.g.
+  `ACCESS_MAPPER/user/**` at `R`.
+- **Nobody may give themselves access**: changing one's own user entry, or a group one is a member of, is denied.
+  A full superuser (`**` and `ACCESS_MAPPER/**`, both `RW`) is exempt in access-mapper's own namespace only, as they
+  hold every right there already.
+- **The caller** is the WSO2 user of the gateway JWT (e.g. access-loader); its rights are stored as user
+  `wso2:<WSO2 user>`, so it can never be mistaken for an AD account. The JWT is only trusted when dept44 verifies it
+  (`dept44.jwt-verification`), with `authorization.wso2.header-name` set to one of its verifiers' headers.
+- **Calls on behalf of a user**: a WSO2 user listed in `authorization.wso2.trusted-users` may name the AD account it
+  calls for in `X-Sent-By` (`<adAccount>; type=adAccount`), and that user's rights then apply, until a verified identity
+  is available. From any other caller `X-Sent-By` is ignored and the caller is judged as itself.
+- **Unauthorized calls** get 403 and are logged. List endpoints return only what the caller may read.
+
+```yaml
+authorization:
+  mode: 'LOG'            # 'OFF' (default), 'LOG' (log what would be denied) or 'ENFORCE'
+  namespace: ACCESS_MAPPER
+  wso2:
+    header-name: x-jwt-assertion
+    user-claim: sub
+    trusted-users:       # WSO2 users that may send X-Sent-By
+      - <draken-avvikelse WSO2 user>
+```
+
+**Rollout**
+
+1. Add the first superuser without the API: [tools/db_scripts/seed-first-admin.sql](tools/db_scripts/seed-first-admin.sql)
+   (an AD group or a single AD account; any group will do in test).
+2. Set `mode: 'LOG'` and give the current callers rights through the API, as the superuser, e.g.
+   `POST /2281/ACCESS_MAPPER/access-config/user` with user id `wso2:<access-loader's WSO2 user>` and pattern
+   `<namespace>/user/**` `RW`.
+3. Check the log for `Access control (LOG): would deny` until no expected call shows up.
+4. Set `mode: 'ENFORCE'`.
+
 ### Additional Notes
 
 - **Application Profiles:**
