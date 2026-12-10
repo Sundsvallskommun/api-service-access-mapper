@@ -1,25 +1,25 @@
 -- -------------------------------------------------------------------------------------------------
--- Lägger upp den första superusern i access-mappers eget namespace, utan API:et.
+-- Adds the first superuser to access-mapper's own namespace, without the API.
 --
--- En superuser har resource-rättigheterna  **  (alla andra namespaces) och  access-mapper/**  (access-
--- mappers eget namespace), båda RW. Efter det här skriptet läggs alla andra rättigheter upp via API:et
--- av en superuser, även byte till en annan superuser-grupp.
+-- A superuser has the resource rights  **  (every other namespace) and  ACCESS_MAPPER/**  (access-mapper's
+-- own namespace), both RW. After this script, all other rights are added through the API by a superuser,
+-- including a switch to another superuser group.
 --
--- Välj variant A (en AD-grupp) eller variant B (en enskild AD-användare) och fyll i variablerna.
--- Vilken AD-grupp som helst går att använda, t.ex. en testgrupp i testmiljön.
+-- Choose variant A (an AD group) or variant B (a single AD user) and fill in the variables.
+-- Any AD group will do, e.g. a test group in the test environment.
 --
--- UUID:erna är förgenererade, en per rad, i stället för UUID() i en INSERT med flera rader (MariaDB
--- kan där ge samma UUID till flera rader). Körs skriptet två gånger i samma databas stoppar
--- primärnyckeln det; generera nya UUID:er om ytterligare en superuser behöver läggas upp på detta sätt.
+-- The UUIDs are pre-generated, one per row, instead of UUID() in a multi-row INSERT (MariaDB may give
+-- several rows the same UUID there). Running the script twice in the same database is stopped by the
+-- primary key; generate new UUIDs if another superuser has to be added this way.
 -- -------------------------------------------------------------------------------------------------
 
 SET @municipality_id = '2281';
-SET @namespace = 'access-mapper';  -- måste vara samma som authorization.namespace
+SET @namespace = 'ACCESS_MAPPER';  -- must be the same as authorization.namespace
 
 START TRANSACTION;
 
--- ---------- Variant A: en AD-grupp ----------------------------------------------------------------
-SET @group_guid = '<AD-gruppens GUID>';
+-- ---------- Variant A: an AD group ----------------------------------------------------------------
+SET @group_guid = '<GUID of the AD group>';
 
 INSERT INTO access_group (id, municipality_id, namespace, group_id)
 VALUES ('63e1f045-e78c-4305-af30-707748723de4', @municipality_id, @namespace, @group_guid);
@@ -31,7 +31,7 @@ INSERT INTO access (id, access_type_id, pattern, access_level)
 VALUES ('3793a5d4-50e8-4fd0-9809-8cc0d6f8ef87', '09b93ac4-871f-4142-b2d5-0e408589913d', '**', 'RW'),
        ('c65d7014-f9e1-4817-a69e-0ed790b88788', '09b93ac4-871f-4142-b2d5-0e408589913d', CONCAT(@namespace, '/**'), 'RW');
 
--- ---------- Variant B: en enskild AD-användare (avkommentera och kommentera bort variant A) -------
+-- ---------- Variant B: a single AD user (uncomment, and comment out variant A) --------------------
 -- SET @ad_account = '<adAccount>';
 --
 -- INSERT INTO access_user (id, municipality_id, namespace, user_id, origin)

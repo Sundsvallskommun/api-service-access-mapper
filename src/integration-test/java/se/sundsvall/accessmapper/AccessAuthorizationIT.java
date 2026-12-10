@@ -21,7 +21,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
  * Access control with {@code authorization.mode=ENFORCE}. See testdata-authorization-it.sql for the rights:
  * <ul>
  * <li>admin01 may change the users and read the groups of NAMESPACE-1</li>
- * <li>super01 is a member of the superuser AD group, which has {@code **} and {@code access-mapper/**}</li>
+ * <li>super01 is a member of the superuser AD group, which has {@code **} and {@code ACCESS_MAPPER/**}</li>
  * </ul>
  */
 @WireMockAppTestSuite(files = "classpath:/AccessAuthorizationIT/", classes = Application.class)
@@ -100,7 +100,7 @@ class AccessAuthorizationIT extends AbstractAppTest {
 	@Test
 	void test06_createAdminAsNamespaceAdmin() {
 		setupCall()
-			.withServicePath(USER_PATH.formatted("access-mapper"))
+			.withServicePath(USER_PATH.formatted("ACCESS_MAPPER"))
 			.withHttpMethod(POST)
 			.withHeader(SENT_BY, NAMESPACE_ADMIN)
 			.withRequest(REQUEST_FILE)
@@ -111,7 +111,7 @@ class AccessAuthorizationIT extends AbstractAppTest {
 	@Test
 	void test07_createAdminAsSuperuser() {
 		setupCall()
-			.withServicePath(USER_PATH.formatted("access-mapper"))
+			.withServicePath(USER_PATH.formatted("ACCESS_MAPPER"))
 			.withHttpMethod(POST)
 			.withHeader(SENT_BY, SUPERUSER)
 			.withRequest(REQUEST_FILE)

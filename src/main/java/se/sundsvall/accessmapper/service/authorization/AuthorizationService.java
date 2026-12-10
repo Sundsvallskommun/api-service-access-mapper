@@ -37,7 +37,7 @@ import static se.sundsvall.dept44.util.LogUtils.sanitizeForLogging;
  * and the level says read (R) or read and write (RW). An admin of a namespace may only change that namespace.
  * <p>
  * Reading access-mapper's own namespace takes a pattern that names it explicitly, so {@code **} does not reach it.
- * Changing it takes a full superuser, with both {@code **} and {@code access-mapper/**} at RW, so that no delegated
+ * Changing it takes a full superuser, with both {@code **} and {@code ACCESS_MAPPER/**} at RW, so that no delegated
  * admin can create admins or superusers.
  * <p>
  * Nobody may change their own user entry or a group they are a member of, as that would give themselves access. The

@@ -15,7 +15,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("authorization")
 public record AuthorizationProperties(
 	@DefaultValue("OFF") Mode mode,
-	@DefaultValue("access-mapper") String namespace,
+	@DefaultValue("ACCESS_MAPPER") String namespace,
 	@DefaultValue Wso2 wso2) {
 
 	public enum Mode {

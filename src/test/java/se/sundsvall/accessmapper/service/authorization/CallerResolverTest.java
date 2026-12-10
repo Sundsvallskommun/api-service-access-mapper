@@ -134,7 +134,7 @@ class CallerResolverTest {
 		givenVerification(true, List.of(), verifier(JWT_HEADER, List.of()));
 		request.addHeader(JWT_HEADER, jwt(Map.of(USER_CLAIM, "someone-else", "http://wso2.org/claims/enduser", WSO2_USER)));
 
-		final var resolver = new CallerResolver(new AuthorizationProperties(null, "access-mapper", new Wso2(JWT_HEADER, "http://wso2.org/claims/enduser", List.of())),
+		final var resolver = new CallerResolver(new AuthorizationProperties(null, "ACCESS_MAPPER", new Wso2(JWT_HEADER, "http://wso2.org/claims/enduser", List.of())),
 			jwtVerificationPropertiesMock);
 
 		assertThat(resolver.resolve()).contains(Principal.wso2(WSO2_USER));
@@ -212,7 +212,7 @@ class CallerResolverTest {
 	}
 
 	private CallerResolver resolver(final String headerName, final List<String> trustedUsers) {
-		return new CallerResolver(new AuthorizationProperties(null, "access-mapper", new Wso2(headerName, USER_CLAIM, trustedUsers)), jwtVerificationPropertiesMock);
+		return new CallerResolver(new AuthorizationProperties(null, "ACCESS_MAPPER", new Wso2(headerName, USER_CLAIM, trustedUsers)), jwtVerificationPropertiesMock);
 	}
 
 	private void givenVerification(final boolean enabled, final List<String> excludedPaths, final Verifier verifier) {

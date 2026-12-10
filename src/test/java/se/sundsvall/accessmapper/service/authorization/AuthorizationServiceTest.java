@@ -45,7 +45,7 @@ import static se.sundsvall.accessmapper.service.authorization.ResourceKind.USER;
 class AuthorizationServiceTest {
 
 	private static final String MUNICIPALITY_ID = "2281";
-	private static final String OWN_NAMESPACE = "access-mapper";
+	private static final String OWN_NAMESPACE = "ACCESS_MAPPER";
 	private static final String NAMESPACE = "NS";
 	private static final String CALLER = "joe01doe";
 	private static final Principal CALLER_PRINCIPAL = Principal.adAccount(CALLER);
@@ -100,10 +100,10 @@ class AuthorizationServiceTest {
 		"OTHER/**,         RW, NS/user/ann01doe, R,  false",
 		"**,               RW, NS/user/ann01doe, RW, true",
 		"*/user/**,        RW, NS/user/ann01doe, RW, true",
-		"**,               RW, access-mapper/user/ann01doe, R, false",
-		"*/user/**,        RW, access-mapper/user/ann01doe, R, false",
-		"access-mapper/**, R,  access-mapper/user/ann01doe, R, true",
-		"ACCESS-MAPPER/user/**, RW, access-mapper/user/ann01doe, R, true"
+		"**,               RW, ACCESS_MAPPER/user/ann01doe, R, false",
+		"*/user/**,        RW, ACCESS_MAPPER/user/ann01doe, R, false",
+		"ACCESS_MAPPER/**, R,  ACCESS_MAPPER/user/ann01doe, R, true",
+		"access_mapper/user/**, RW, ACCESS_MAPPER/user/ann01doe, R, true"
 	})
 	void verifyUserAccess(final String pattern, final AccessLevel level, final String target, final AccessLevel required, final boolean permitted) {
 		final var namespace = target.split("/")[0];
@@ -168,7 +168,7 @@ class AuthorizationServiceTest {
 
 	@Test
 	void superuserMayChangeOwnGroupInOwnNamespace() {
-		givenCaller(Set.of(OWN_GROUP), access("**", RW), access("access-mapper/**", RW));
+		givenCaller(Set.of(OWN_GROUP), access("**", RW), access("ACCESS_MAPPER/**", RW));
 
 		assertThatNoException().isThrownBy(() -> service(ENFORCE).verifyGroupAccess(MUNICIPALITY_ID, OWN_NAMESPACE, OWN_GROUP, RW));
 		verifyCallerLookedUp();
@@ -176,7 +176,7 @@ class AuthorizationServiceTest {
 
 	@Test
 	void superuserMayNotChangeOwnGroupInOtherNamespace() {
-		givenCaller(Set.of(OWN_GROUP), access("**", RW), access("access-mapper/**", RW));
+		givenCaller(Set.of(OWN_GROUP), access("**", RW), access("ACCESS_MAPPER/**", RW));
 
 		assertForbidden(() -> service(ENFORCE).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, OWN_GROUP, RW),
 			"Caller 'joe01doe' may not change NS/group/%s, which gives access to themselves".formatted(OWN_GROUP));
@@ -185,25 +185,25 @@ class AuthorizationServiceTest {
 
 	@Test
 	void delegatedAdminMayNotChangeOwnNamespace() {
-		givenCaller(Set.of(), access("access-mapper/user/**", RW), access("NS/**", RW));
+		givenCaller(Set.of(), access("ACCESS_MAPPER/user/**", RW), access("NS/**", RW));
 
 		assertForbidden(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, OWN_NAMESPACE, OTHER_USER, RW),
-			"Caller 'joe01doe' may not change access-mapper/user/ann01doe: only superusers may change namespace access-mapper");
+			"Caller 'joe01doe' may not change ACCESS_MAPPER/user/ann01doe: only superusers may change namespace ACCESS_MAPPER");
 		verifyCallerLookedUp();
 	}
 
 	@Test
 	void adminWithoutFullRightsMayNotChangeOwnNamespace() {
-		givenCaller(Set.of(), access("access-mapper/**", RW), access("**", R));
+		givenCaller(Set.of(), access("ACCESS_MAPPER/**", RW), access("**", R));
 
 		assertForbidden(() -> service(ENFORCE).verifyGroupAccess(MUNICIPALITY_ID, OWN_NAMESPACE, OTHER_GROUP, RW),
-			"Caller 'joe01doe' may not change access-mapper/group/%s: only superusers may change namespace access-mapper".formatted(OTHER_GROUP));
+			"Caller 'joe01doe' may not change ACCESS_MAPPER/group/%s: only superusers may change namespace ACCESS_MAPPER".formatted(OTHER_GROUP));
 		verifyCallerLookedUp();
 	}
 
 	@Test
 	void superuserMayChangeOwnNamespace() {
-		givenCaller(Set.of(), access("**", RW), access("ACCESS-MAPPER/**", RW));
+		givenCaller(Set.of(), access("**", RW), access("access_mapper/**", RW));
 
 		assertThatNoException().isThrownBy(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, OWN_NAMESPACE, OTHER_USER, RW));
 		verifyCallerLookedUp();
@@ -266,7 +266,7 @@ class AuthorizationServiceTest {
 
 	@Test
 	void filterReadableWithoutAnyRightInNamespaceIsDenied() {
-		givenCaller(Set.of(), access("NS/group/**", RW), access("NS/user/**", LR), access("access-mapper/**", RW));
+		givenCaller(Set.of(), access("NS/group/**", RW), access("NS/user/**", LR), access("ACCESS_MAPPER/**", RW));
 
 		assertForbidden(() -> service(ENFORCE).filterReadable(MUNICIPALITY_ID, NAMESPACE, USER, List.of(OTHER_USER), id -> id),
 			"Caller 'joe01doe' has no R access to any users in namespace NS");
@@ -278,7 +278,7 @@ class AuthorizationServiceTest {
 		givenCaller(Set.of(), access("**", RW));
 
 		assertForbidden(() -> service(ENFORCE).filterReadable(MUNICIPALITY_ID, OWN_NAMESPACE, GROUP, List.of(OTHER_GROUP), id -> id),
-			"Caller 'joe01doe' has no R access to any groups in namespace access-mapper");
+			"Caller 'joe01doe' has no R access to any groups in namespace ACCESS_MAPPER");
 		verifyCallerLookedUp();
 	}
 
@@ -351,16 +351,16 @@ class AuthorizationServiceTest {
 
 	@Test
 	void verifyNamespaceAccessToOwnNamespaceTakesSuperuser() {
-		givenCaller(Set.of(), access("access-mapper/**", RW));
+		givenCaller(Set.of(), access("ACCESS_MAPPER/**", RW));
 
 		assertForbidden(() -> service(ENFORCE).verifyNamespaceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, USER, RW),
-			"Caller 'joe01doe' may not change access-mapper/user: only superusers may change namespace access-mapper");
+			"Caller 'joe01doe' may not change ACCESS_MAPPER/user: only superusers may change namespace ACCESS_MAPPER");
 		verifyCallerLookedUp();
 	}
 
 	@Test
 	void verifyNamespaceAccessToOwnNamespaceAsSuperuser() {
-		givenCaller(Set.of(), access("**", RW), access("access-mapper/**", RW));
+		givenCaller(Set.of(), access("**", RW), access("ACCESS_MAPPER/**", RW));
 
 		assertThatNoException().isThrownBy(() -> service(ENFORCE).verifyNamespaceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, USER, RW));
 		verifyCallerLookedUp();

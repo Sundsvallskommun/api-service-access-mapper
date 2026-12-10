@@ -19,7 +19,7 @@ class AuthorizationPropertiesTest {
 	@Test
 	void testProperties() {
 		assertThat(properties.mode()).isEqualTo(OFF);
-		assertThat(properties.namespace()).isEqualTo("access-mapper");
+		assertThat(properties.namespace()).isEqualTo("ACCESS_MAPPER");
 		assertThat(properties.wso2().headerName()).isNull();
 		assertThat(properties.wso2().userClaim()).isEqualTo("sub");
 		assertThat(properties.wso2().trustedUsers()).isEmpty();

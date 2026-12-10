@@ -33,7 +33,7 @@ integration:
 # mode: 'OFF' | 'LOG' | 'ENFORCE' - quoted, as unquoted OFF is read as a boolean. Set per environment.
 authorization:
   mode: 'OFF'
-  namespace: access-mapper
+  namespace: ACCESS_MAPPER
   wso2:
     # header-name: the header holding the gateway JWT, e.g. x-gateway-jwt. Set per environment. Only trusted when it
     # is one of dept44's verifiers (dept44.jwt-verification.verifiers.*.header-name) and verification is enabled.
