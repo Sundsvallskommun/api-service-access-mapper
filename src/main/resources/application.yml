@@ -35,8 +35,9 @@ authorization:
   mode: 'OFF'
   namespace: ACCESS_MAPPER
   wso2:
-    # header-name: the header holding the gateway JWT, e.g. x-gateway-jwt. Set per environment. Only trusted when it
-    # is one of dept44's verifiers (dept44.jwt-verification.verifiers.*.header-name) and verification is enabled.
+    # The header holding the gateway JWT. Only trusted when it is one of dept44's verifiers
+    # (dept44.jwt-verification.verifiers.*.header-name) and verification is enabled.
+    header-name: x-jwt-assertion
     user-claim: sub
     # trusted-users: the WSO2 users that may name their user in X-Sent-By, e.g. [svc-draken-avvikelse].
     # X-Sent-By from anyone else is ignored and the caller is judged as itself. '*' trusts every caller, also one

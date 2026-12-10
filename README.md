@@ -151,7 +151,7 @@ authorization:
   mode: 'LOG'            # 'OFF' (default), 'LOG' (log what would be denied) or 'ENFORCE'
   namespace: ACCESS_MAPPER
   wso2:
-    header-name: x-gateway-jwt
+    header-name: x-jwt-assertion
     user-claim: sub
     trusted-users:       # WSO2 users that may send X-Sent-By
       - <draken-avvikelse WSO2 user>

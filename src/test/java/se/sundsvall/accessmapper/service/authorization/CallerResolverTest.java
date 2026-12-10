@@ -31,7 +31,7 @@ import static org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.RS
 class CallerResolverTest {
 
 	private static final String SENT_BY = "X-Sent-By";
-	private static final String JWT_HEADER = "x-gateway-jwt";
+	private static final String JWT_HEADER = "x-jwt-assertion";
 	private static final String USER_CLAIM = "sub";
 	private static final String WSO2_USER = "svc-access-loader";
 	private static final String TRUSTED_CLIENT = "svc-draken-avvikelse";
