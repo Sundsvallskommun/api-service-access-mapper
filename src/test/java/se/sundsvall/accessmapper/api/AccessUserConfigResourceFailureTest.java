@@ -2,6 +2,8 @@ package se.sundsvall.accessmapper.api;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
@@ -38,6 +40,53 @@ class AccessUserConfigResourceFailureTest {
 
 	@MockitoBean
 	private AccessUserService accessUserServiceMock;
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"joe01doe ", " joe01doe", "jöe01doe", "joe 01doe", "joe/01doe", ""
+	})
+	void createAccessUserWithInvalidUserId(final String userId) {
+
+		// Act
+		final var response = webTestClient.post()
+			.uri(builder -> builder.path(PATH).build(Map.of("namespace", NAMESPACE, "municipalityId", MUNICIPALITY_ID)))
+			.contentType(APPLICATION_JSON)
+			.bodyValue(AccessUser.create().withUserId(userId))
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		// Assert
+		assertThat(response).isNotNull();
+		assertThat(response.getViolations())
+			.extracting(Violation::field, Violation::message)
+			.containsExactly(tuple("userId", "can only contain A-Z, a-z, 0-9, ., @, :, - and _"));
+		verifyNoInteractions(accessUserServiceMock);
+	}
+
+	@Test
+	void updateAccessUserWithoutUserId() {
+
+		// Act
+		final var response = webTestClient.put()
+			.uri(builder -> builder.path(PATH + "/{id}").build(Map.of("namespace", NAMESPACE, "municipalityId", MUNICIPALITY_ID, "id", ID)))
+			.contentType(APPLICATION_JSON)
+			.bodyValue(AccessUser.create())
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		// Assert
+		assertThat(response).isNotNull();
+		assertThat(response.getViolations())
+			.extracting(Violation::field, Violation::message)
+			.containsExactly(tuple("userId", "must not be null"));
+		verifyNoInteractions(accessUserServiceMock);
+	}
 
 	@Test
 	void getAccessUsersWithInvalidNamespace() {
@@ -158,7 +207,7 @@ class AccessUserConfigResourceFailureTest {
 	void createAccessUserWithInvalidNamespace() {
 
 		// Arrange
-		final var accessUser = new AccessUser();
+		final var accessUser = AccessUser.create().withUserId("joe01doe");
 
 		// Act
 		final var response = webTestClient.post()
@@ -186,7 +235,7 @@ class AccessUserConfigResourceFailureTest {
 	void createAccessUserWithInvalidMunicipalityId() {
 
 		// Arrange
-		final var accessUser = new AccessUser();
+		final var accessUser = AccessUser.create().withUserId("joe01doe");
 
 		// Act
 		final var response = webTestClient.post()
@@ -214,7 +263,7 @@ class AccessUserConfigResourceFailureTest {
 	void updateAccessUserWithInvalidNamespace() {
 
 		// Arrange
-		final var accessUser = new AccessUser();
+		final var accessUser = AccessUser.create().withUserId("joe01doe");
 
 		// Act
 		final var response = webTestClient.put()
@@ -242,7 +291,7 @@ class AccessUserConfigResourceFailureTest {
 	void updateAccessUserWithInvalidMunicipalityId() {
 
 		// Arrange
-		final var accessUser = new AccessUser();
+		final var accessUser = AccessUser.create().withUserId("joe01doe");
 
 		// Act
 		final var response = webTestClient.put()
@@ -270,7 +319,7 @@ class AccessUserConfigResourceFailureTest {
 	void updateAccessUserWithBlankId() {
 
 		// Arrange
-		final var accessUser = new AccessUser();
+		final var accessUser = AccessUser.create().withUserId("joe01doe");
 
 		// Act
 		final var response = webTestClient.put()

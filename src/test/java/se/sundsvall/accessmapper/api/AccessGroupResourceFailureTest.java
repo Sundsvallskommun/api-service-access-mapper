@@ -2,6 +2,8 @@ package se.sundsvall.accessmapper.api;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
@@ -38,6 +40,53 @@ class AccessGroupResourceFailureTest {
 
 	@MockitoBean
 	private AccessGroupService accessGroupServiceMock;
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"550e8400-e29b-41d4-a716-446655440000 ", "550e8400 e29b", "grüpp", ""
+	})
+	void createAccessGroupWithInvalidGroupId(final String groupId) {
+
+		// Act
+		final var response = webTestClient.post()
+			.uri(builder -> builder.path(PATH).build(Map.of("namespace", NAMESPACE, "municipalityId", MUNICIPALITY_ID)))
+			.contentType(APPLICATION_JSON)
+			.bodyValue(AccessGroup.create().withGroupId(groupId))
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		// Assert
+		assertThat(response).isNotNull();
+		assertThat(response.getViolations())
+			.extracting(Violation::field, Violation::message)
+			.containsExactly(tuple("groupId", "can only contain A-Z, a-z, 0-9, ., @, :, - and _"));
+		verifyNoInteractions(accessGroupServiceMock);
+	}
+
+	@Test
+	void createAccessGroupWithoutGroupId() {
+
+		// Act
+		final var response = webTestClient.post()
+			.uri(builder -> builder.path(PATH).build(Map.of("namespace", NAMESPACE, "municipalityId", MUNICIPALITY_ID)))
+			.contentType(APPLICATION_JSON)
+			.bodyValue(AccessGroup.create())
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		// Assert
+		assertThat(response).isNotNull();
+		assertThat(response.getViolations())
+			.extracting(Violation::field, Violation::message)
+			.containsExactly(tuple("groupId", "must not be null"));
+		verifyNoInteractions(accessGroupServiceMock);
+	}
 
 	@Test
 	void getAccessGroupsWithInvalidNamespace() {
@@ -158,7 +207,7 @@ class AccessGroupResourceFailureTest {
 	void createAccessGroupWithInvalidNamespace() {
 
 		// Arrange
-		final var accessGroup = new AccessGroup();
+		final var accessGroup = AccessGroup.create().withGroupId("550e8400-e29b-41d4-a716-446655440000");
 
 		// Act
 		final var response = webTestClient.post()
@@ -186,7 +235,7 @@ class AccessGroupResourceFailureTest {
 	void createAccessGroupWithInvalidMunicipalityId() {
 
 		// Arrange
-		final var accessGroup = new AccessGroup();
+		final var accessGroup = AccessGroup.create().withGroupId("550e8400-e29b-41d4-a716-446655440000");
 
 		// Act
 		final var response = webTestClient.post()
@@ -214,7 +263,7 @@ class AccessGroupResourceFailureTest {
 	void updateAccessGroupWithInvalidNamespace() {
 
 		// Arrange
-		final var accessGroup = new AccessGroup();
+		final var accessGroup = AccessGroup.create().withGroupId("550e8400-e29b-41d4-a716-446655440000");
 
 		// Act
 		final var response = webTestClient.put()
@@ -242,7 +291,7 @@ class AccessGroupResourceFailureTest {
 	void updateAccessGroupWithInvalidMunicipalityId() {
 
 		// Arrange
-		final var accessGroup = new AccessGroup();
+		final var accessGroup = AccessGroup.create().withGroupId("550e8400-e29b-41d4-a716-446655440000");
 
 		// Act
 		final var response = webTestClient.put()
@@ -270,7 +319,7 @@ class AccessGroupResourceFailureTest {
 	void updateAccessGroupWithInvalidId() {
 
 		// Arrange
-		final var accessGroup = new AccessGroup();
+		final var accessGroup = AccessGroup.create().withGroupId("550e8400-e29b-41d4-a716-446655440000");
 
 		// Act
 		final var response = webTestClient.put()

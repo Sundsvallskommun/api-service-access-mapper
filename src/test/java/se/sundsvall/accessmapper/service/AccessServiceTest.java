@@ -10,6 +10,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import se.sundsvall.accessmapper.api.model.Access;
 import se.sundsvall.accessmapper.api.model.AccessLevel;
 import se.sundsvall.accessmapper.integration.activedirectory.ActiveDirectoryClient;
 import se.sundsvall.accessmapper.integration.activedirectory.configuration.ActiveDirectoryProperties;
@@ -18,6 +19,8 @@ import se.sundsvall.accessmapper.integration.db.AccessUserRepository;
 import se.sundsvall.accessmapper.integration.db.model.AccessEntity;
 import se.sundsvall.accessmapper.integration.db.model.AccessGroupEntity;
 import se.sundsvall.accessmapper.integration.db.model.AccessTypeEntity;
+import se.sundsvall.accessmapper.integration.db.model.AccessUserEntity;
+import se.sundsvall.accessmapper.service.authorization.Principal;
 import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.dept44.exception.ServerProblem;
 
@@ -250,6 +253,81 @@ class AccessServiceTest {
 
 		verify(activeDirectoryClientMock).getGroupsForUser(MUNICIPALITY_ID, DOMAIN, AD_ID);
 		verifyNoInteractions(accessGroupRepositoryMock, accessUserRepositoryMock);
+	}
+
+	@Test
+	void getResourceAccessForAdAccount() {
+		// Arrange
+		final var guidWithRights = UUID.randomUUID();
+		final var guidWithoutRights = UUID.randomUUID();
+
+		final var groupEntity = AccessGroupEntity.create()
+			.withGroupId(guidWithRights.toString())
+			.withAccessByType(List.of(
+				AccessTypeEntity.create().withType("resource").withAccess(List.of(AccessEntity.create().withPattern("NS/user/**").withAccessLevel("RW"))),
+				AccessTypeEntity.create().withType("label").withAccess(List.of(AccessEntity.create().withPattern("FA/**").withAccessLevel("RW")))));
+		final var userEntity = AccessUserEntity.create()
+			.withUserId(AD_ID)
+			.withAccessByType(List.of(AccessTypeEntity.create().withType("resource").withAccess(List.of(
+				AccessEntity.create().withPattern("NS/group/**").withAccessLevel("R"),
+				AccessEntity.create().withAccessLevel("RW"),
+				AccessEntity.create().withPattern("**")))));
+
+		when(activeDirectoryClientMock.getGroupsForUser(MUNICIPALITY_ID, DOMAIN, AD_ID))
+			.thenReturn(List.of(new OUChildren().guid(guidWithRights), new OUChildren().guid(guidWithoutRights), new OUChildren()));
+		when(accessGroupRepositoryMock.findByMunicipalityIdAndNamespaceAndGroupId(MUNICIPALITY_ID, NAMESPACE, guidWithRights.toString())).thenReturn(groupEntity);
+		when(accessGroupRepositoryMock.findByMunicipalityIdAndNamespaceAndGroupId(MUNICIPALITY_ID, NAMESPACE, guidWithoutRights.toString())).thenReturn(null);
+		when(accessUserRepositoryMock.findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, AD_ID)).thenReturn(List.of(userEntity));
+
+		// Act
+		final var result = service.getResourceAccess(MUNICIPALITY_ID, NAMESPACE, Principal.adAccount(AD_ID));
+
+		// Assert
+		assertThat(result.adGroupIds()).containsExactlyInAnyOrder(guidWithRights.toString(), guidWithoutRights.toString());
+		assertThat(result.grants()).containsExactlyInAnyOrder(
+			Access.create().withPattern("NS/user/**").withAccessLevel(AccessLevel.RW),
+			Access.create().withPattern("NS/group/**").withAccessLevel(AccessLevel.R));
+
+		verify(activeDirectoryClientMock).getGroupsForUser(MUNICIPALITY_ID, DOMAIN, AD_ID);
+		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndGroupId(MUNICIPALITY_ID, NAMESPACE, guidWithRights.toString());
+		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndGroupId(MUNICIPALITY_ID, NAMESPACE, guidWithoutRights.toString());
+		verify(accessUserRepositoryMock).findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, AD_ID);
+	}
+
+	@Test
+	void getResourceAccessForAdAccountNotInAd() {
+		// Arrange
+		when(activeDirectoryClientMock.getGroupsForUser(MUNICIPALITY_ID, DOMAIN, AD_ID)).thenThrow(new ClientProblem(NOT_FOUND, "not found"));
+
+		// Act
+		final var result = service.getResourceAccess(MUNICIPALITY_ID, NAMESPACE, Principal.adAccount(AD_ID));
+
+		// Assert
+		assertThat(result.adGroupIds()).isEmpty();
+		assertThat(result.grants()).isEmpty();
+
+		verify(activeDirectoryClientMock).getGroupsForUser(MUNICIPALITY_ID, DOMAIN, AD_ID);
+		verify(accessUserRepositoryMock).findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, AD_ID);
+	}
+
+	@Test
+	void getResourceAccessForWso2User() {
+		// Arrange
+		final var userEntity = AccessUserEntity.create()
+			.withUserId("wso2:access-loader")
+			.withAccessByType(List.of(AccessTypeEntity.create().withType("resource").withAccess(List.of(AccessEntity.create().withPattern("NS/user/**").withAccessLevel("RW")))));
+
+		when(accessUserRepositoryMock.findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, "wso2:access-loader")).thenReturn(List.of(userEntity));
+
+		// Act
+		final var result = service.getResourceAccess(MUNICIPALITY_ID, NAMESPACE, Principal.wso2("access-loader"));
+
+		// Assert
+		assertThat(result.adGroupIds()).isEmpty();
+		assertThat(result.grants()).containsExactly(Access.create().withPattern("NS/user/**").withAccessLevel(AccessLevel.RW));
+
+		verify(accessUserRepositoryMock).findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, "wso2:access-loader");
+		verifyNoInteractions(activeDirectoryClientMock, accessGroupRepositoryMock);
 	}
 
 	@AfterEach

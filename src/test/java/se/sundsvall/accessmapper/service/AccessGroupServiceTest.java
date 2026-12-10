@@ -19,16 +19,25 @@ import se.sundsvall.accessmapper.integration.db.AccessGroupRepository;
 import se.sundsvall.accessmapper.integration.db.model.AccessEntity;
 import se.sundsvall.accessmapper.integration.db.model.AccessGroupEntity;
 import se.sundsvall.accessmapper.integration.db.model.AccessTypeEntity;
+import se.sundsvall.accessmapper.service.authorization.AuthorizationService;
+import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.CONFLICT;
+import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
+import static se.sundsvall.accessmapper.api.model.AccessLevel.R;
+import static se.sundsvall.accessmapper.api.model.AccessLevel.RW;
+import static se.sundsvall.accessmapper.service.authorization.ResourceKind.GROUP;
 import static se.sundsvall.accessmapper.service.util.SpecificationBuilder.withAccessType;
 import static se.sundsvall.accessmapper.service.util.SpecificationBuilder.withMunicipalityId;
 import static se.sundsvall.accessmapper.service.util.SpecificationBuilder.withNamespace;
@@ -48,6 +57,9 @@ class AccessGroupServiceTest {
 
 	@Mock
 	private AccessGroupRepository accessGroupRepositoryMock;
+
+	@Mock
+	private AuthorizationService authorizationServiceMock;
 
 	@InjectMocks
 	private AccessGroupService service;
@@ -83,6 +95,26 @@ class AccessGroupServiceTest {
 		assertThat(response.getGroupId()).isEqualTo(GROUP_ID);
 
 		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID);
+		verify(authorizationServiceMock).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, GROUP, R);
+		verify(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, R);
+	}
+
+	@Test
+	void getAccessGroupForbidden() {
+		// Arrange
+		final var entity = AccessGroupEntity.create().withId(ID).withGroupId(GROUP_ID);
+
+		when(accessGroupRepositoryMock.findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID)).thenReturn(entity);
+		doThrow(Problem.valueOf(FORBIDDEN, "denied")).when(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, R);
+
+		// Act
+		final var exception = assertThrows(ThrowableProblem.class, () -> service.getAccessGroup(MUNICIPALITY_ID, NAMESPACE, ID));
+
+		// Assert
+		assertThat(exception.getStatus()).isEqualTo(FORBIDDEN);
+		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID);
+		verify(authorizationServiceMock).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, GROUP, R);
+		verify(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, R);
 	}
 
 	@Test
@@ -101,6 +133,7 @@ class AccessGroupServiceTest {
 		assertThat(exception.getMessage()).isEqualTo("Not Found: Access group not found for municipalityId: municipalityId, namespace: namespace, id: id.");
 
 		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID);
+		verify(authorizationServiceMock).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, GROUP, R);
 	}
 
 	@Test
@@ -131,15 +164,17 @@ class AccessGroupServiceTest {
 
 		when(accessGroupRepositoryMock.findAll(ArgumentMatchers.<Specification<AccessGroupEntity>>any()))
 			.thenReturn(List.of(entity1, entity2));
+		when(authorizationServiceMock.filterReadable(eq(MUNICIPALITY_ID), eq(NAMESPACE), eq(GROUP), anyList(), any()))
+			.thenAnswer(invocation -> List.of((AccessGroup) invocation.<List<?>>getArgument(3).getFirst()));
 
 		// Act
 		final var response = service.getAccessGroups(MUNICIPALITY_ID, NAMESPACE, TYPE);
 
 		// Assert
-		assertThat(response).isNotNull().hasSize(2);
+		assertThat(response).isNotNull().hasSize(1);
 		assertThat(response.getFirst().getGroupId()).isEqualTo("group1");
-		assertThat(response.getLast().getGroupId()).isEqualTo("group2");
 
+		verify(authorizationServiceMock).filterReadable(eq(MUNICIPALITY_ID), eq(NAMESPACE), eq(GROUP), anyList(), any());
 		verify(accessGroupRepositoryMock).findAll(specificationCaptor.capture());
 		assertThat(specificationCaptor.getValue()).usingRecursiveComparison().isEqualTo(withMunicipalityId(MUNICIPALITY_ID).and(withNamespace(NAMESPACE)).and(withAccessType(TYPE)));
 	}
@@ -149,6 +184,8 @@ class AccessGroupServiceTest {
 
 		when(accessGroupRepositoryMock.findAll(ArgumentMatchers.<Specification<AccessGroupEntity>>any()))
 			.thenReturn(List.of());
+		when(authorizationServiceMock.filterReadable(eq(MUNICIPALITY_ID), eq(NAMESPACE), eq(GROUP), anyList(), any()))
+			.thenAnswer(invocation -> invocation.getArgument(3));
 
 		// Act
 		final var response = service.getAccessGroups(MUNICIPALITY_ID, NAMESPACE, TYPE);
@@ -156,6 +193,7 @@ class AccessGroupServiceTest {
 		// Assert
 		assertThat(response).isNotNull().isEmpty();
 
+		verify(authorizationServiceMock).filterReadable(eq(MUNICIPALITY_ID), eq(NAMESPACE), eq(GROUP), anyList(), any());
 		verify(accessGroupRepositoryMock).findAll(specificationCaptor.capture());
 		assertThat(specificationCaptor.getValue()).usingRecursiveComparison().isEqualTo(withMunicipalityId(MUNICIPALITY_ID).and(withNamespace(NAMESPACE)).and(withAccessType(TYPE)));
 	}
@@ -184,8 +222,23 @@ class AccessGroupServiceTest {
 		service.createAccessGroup(MUNICIPALITY_ID, NAMESPACE, accessGroup);
 
 		// Assert
+		verify(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, RW);
 		verify(accessGroupRepositoryMock).existsByMunicipalityIdAndNamespaceAndGroupId(MUNICIPALITY_ID, NAMESPACE, GROUP_ID);
 		verify(accessGroupRepositoryMock).save(any(AccessGroupEntity.class));
+	}
+
+	@Test
+	void createAccessGroupForbidden() {
+		// Arrange
+		final var accessGroup = AccessGroup.create().withGroupId(GROUP_ID);
+		doThrow(Problem.valueOf(FORBIDDEN, "denied")).when(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, RW);
+
+		// Act
+		final var exception = assertThrows(ThrowableProblem.class, () -> service.createAccessGroup(MUNICIPALITY_ID, NAMESPACE, accessGroup));
+
+		// Assert
+		assertThat(exception.getStatus()).isEqualTo(FORBIDDEN);
+		verify(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, RW);
 	}
 
 	@Test
@@ -204,6 +257,7 @@ class AccessGroupServiceTest {
 		assertThat(exception.getTitle()).isEqualTo(CONFLICT.getReasonPhrase());
 		assertThat(exception.getMessage()).isEqualTo("Conflict: Access group already exists for municipalityId: municipalityId, namespace: namespace, groupId: groupId.");
 
+		verify(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, RW);
 	}
 
 	@Test
@@ -239,6 +293,28 @@ class AccessGroupServiceTest {
 
 		// Assert
 		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID);
+		verify(authorizationServiceMock).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, GROUP, RW);
+		verify(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, RW);
+		verify(accessGroupRepositoryMock).save(any(AccessGroupEntity.class));
+	}
+
+	@Test
+	void updateAccessGroupWithChangedGroupId() {
+		// Arrange
+		final var newGroupId = "newGroupId";
+		final var accessGroup = AccessGroup.create().withGroupId(newGroupId);
+		final var existingEntity = AccessGroupEntity.create().withId(ID).withGroupId(GROUP_ID);
+
+		when(accessGroupRepositoryMock.findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID)).thenReturn(existingEntity);
+
+		// Act
+		service.updateAccessGroup(MUNICIPALITY_ID, NAMESPACE, ID, accessGroup);
+
+		// Assert
+		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID);
+		verify(authorizationServiceMock).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, GROUP, RW);
+		verify(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, RW);
+		verify(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, newGroupId, RW);
 		verify(accessGroupRepositoryMock).save(any(AccessGroupEntity.class));
 	}
 
@@ -260,6 +336,7 @@ class AccessGroupServiceTest {
 		assertThat(exception.getMessage()).isEqualTo("Not Found: Access group not found for municipalityId: municipalityId, namespace: namespace, id: id.");
 
 		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID);
+		verify(authorizationServiceMock).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, GROUP, RW);
 	}
 
 	@Test
@@ -279,6 +356,8 @@ class AccessGroupServiceTest {
 
 		// Assert
 		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID);
+		verify(authorizationServiceMock).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, GROUP, RW);
+		verify(authorizationServiceMock).verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, GROUP_ID, RW);
 		verify(accessGroupRepositoryMock).delete(entity);
 	}
 
@@ -298,6 +377,7 @@ class AccessGroupServiceTest {
 		assertThat(exception.getMessage()).isEqualTo("Not Found: Access group not found for municipalityId: municipalityId, namespace: namespace, id: id.");
 
 		verify(accessGroupRepositoryMock).findByMunicipalityIdAndNamespaceAndId(MUNICIPALITY_ID, NAMESPACE, ID);
+		verify(authorizationServiceMock).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, GROUP, RW);
 	}
 
 	@Test
@@ -346,6 +426,6 @@ class AccessGroupServiceTest {
 
 	@AfterEach
 	void verifyNoMoreInteractionsOnMocks() {
-		verifyNoMoreInteractions(accessGroupRepositoryMock);
+		verifyNoMoreInteractions(accessGroupRepositoryMock, authorizationServiceMock);
 	}
 }
