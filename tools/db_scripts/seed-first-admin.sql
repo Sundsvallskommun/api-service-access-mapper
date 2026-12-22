@@ -5,8 +5,13 @@
 -- own namespace), both RW. After this script, all other rights are added through the API by a superuser,
 -- including a switch to another superuser group.
 --
--- Choose variant A (an AD group) or variant B (a single AD user) and fill in the variables.
--- Any AD group will do, e.g. a test group in the test environment.
+-- The client (calling system) the superusers use gets the delegate right  ACCESS_MAPPER/**  RW, so that it may
+-- call on their behalf (X-Sent-By) in access-mapper's own namespace. Without it the superusers can not
+-- administer anything when authorization.mode is ENFORCE. Delegate rights for other namespaces are added
+-- through the API.
+--
+-- Fill in the client, choose variant A (an AD group) or variant B (a single AD user) and fill in its
+-- variable. Any AD group will do, e.g. a test group in the test environment.
 --
 -- The UUIDs are pre-generated, one per row, instead of UUID() in a multi-row INSERT (MariaDB may give
 -- several rows the same UUID there). Running the script twice in the same database is stopped by the
@@ -16,7 +21,20 @@
 SET @municipality_id = '2281';
 SET @namespace = 'ACCESS_MAPPER';  -- must be the same as authorization.namespace
 
+-- The id of the client the superusers use: the value of the claim authorization.client.id-claim, unchanged
+SET @client_id = '<id of the client>';
+
 START TRANSACTION;
+
+-- ---------- The client the superusers use ---------------------------------------------------------
+INSERT INTO access_user (id, municipality_id, namespace, user_id, origin)
+VALUES ('23bbbb6c-3111-4f50-be1e-d05a654d621d', @municipality_id, @namespace, CONCAT('client:', @client_id), 'MANUAL');
+
+INSERT INTO access_type (id, type, access_user_id)
+VALUES ('f5be0146-ff72-4f17-85ee-721c9dcf9d6a', 'delegate', '23bbbb6c-3111-4f50-be1e-d05a654d621d');
+
+INSERT INTO access (id, access_type_id, pattern, access_level)
+VALUES ('2e67e32e-569d-46f5-8243-fbc9d9f9c973', 'f5be0146-ff72-4f17-85ee-721c9dcf9d6a', CONCAT(@namespace, '/**'), 'RW');
 
 -- ---------- Variant A: an AD group ----------------------------------------------------------------
 SET @group_guid = '<GUID of the AD group>';

@@ -7,7 +7,8 @@ import se.sundsvall.accessmapper.api.validation.ValidIdentifier;
 
 public class ValidIdentifierConstraintValidator implements ConstraintValidator<ValidIdentifier, String> {
 
-	private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("[\\w.@:\\-]+");
+	// The printable ASCII characters, from ! to ~, which leaves out space
+	private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("[!-~]+");
 
 	@Override
 	public boolean isValid(final String value, final ConstraintValidatorContext context) {

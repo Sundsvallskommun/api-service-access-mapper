@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
+import se.sundsvall.accessmapper.api.model.Access;
 import se.sundsvall.accessmapper.api.model.AccessGroup;
 import se.sundsvall.accessmapper.integration.activedirectory.ActiveDirectoryClient;
 import se.sundsvall.accessmapper.integration.activedirectory.configuration.ActiveDirectoryProperties;
@@ -30,6 +31,7 @@ import static se.sundsvall.accessmapper.service.mapper.Mapper.toAccessGroups;
 public class AccessService {
 
 	private static final String RESOURCE_TYPE = "resource";
+	private static final String DELEGATE_TYPE = "delegate";
 
 	private final ActiveDirectoryClient activeDirectoryClient;
 	private final ActiveDirectoryProperties activeDirectoryProperties;
@@ -73,14 +75,15 @@ public class AccessService {
 	}
 
 	/**
-	 * Looks up what a caller may administer: its access of type {@code resource} in the given namespace, from its AD
-	 * groups and its own user entries, plus the AD groups it is a member of. A WSO2 user has no AD groups and is only
-	 * looked up as a user.
+	 * Looks up the rights of a client or a user in the given namespace, from its AD groups and its own user entries: its
+	 * access of type {@code resource} and {@code delegate}, plus the AD groups it is a member of. A calling system has no
+	 * AD
+	 * groups and is only looked up as a user.
 	 *
 	 * @param  municipalityId the municipality
 	 * @param  namespace      access-mapper's own namespace
-	 * @param  principal      the caller
-	 * @return                the caller's rights
+	 * @param  principal      the client or the user
+	 * @return                its rights
 	 */
 	public ResourceAccess getResourceAccess(final String municipalityId, final String namespace, final Principal principal) {
 		final var adGroupIds = Optional.of(principal)
@@ -100,15 +103,20 @@ public class AccessService {
 		final var userAccess = accessUserRepository.findAllByMunicipalityIdAndNamespaceAndUserId(municipalityId, namespace, principal.userId()).stream()
 			.flatMap(user -> Optional.ofNullable(user.getAccessByType()).orElse(List.of()).stream());
 
-		final var grants = Stream.concat(groupAccess, userAccess)
-			.filter(accessType -> RESOURCE_TYPE.equals(accessType.getType()))
+		final var accessTypes = Stream.concat(groupAccess, userAccess).toList();
+
+		return new ResourceAccess(toAccessOfType(accessTypes, RESOURCE_TYPE), toAccessOfType(accessTypes, DELEGATE_TYPE), adGroupIds);
+	}
+
+	private static List<Access> toAccessOfType(final List<AccessTypeEntity> accessTypes, final String type) {
+		return accessTypes.stream()
+			.filter(accessType -> type.equals(accessType.getType()))
 			.flatMap(accessType -> Optional.ofNullable(accessType.getAccess()).orElse(List.of()).stream())
 			// An entry without pattern or level grants nothing
 			.filter(access -> nonNull(access.getPattern()) && nonNull(access.getAccessLevel()))
 			.map(Mapper::toAccess)
 			.toList();
 
-		return new ResourceAccess(grants, adGroupIds);
 	}
 
 	private List<OUChildren> getAdGroups(final String municipalityId, final String adId) {

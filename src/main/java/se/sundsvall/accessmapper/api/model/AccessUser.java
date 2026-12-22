@@ -13,7 +13,7 @@ public class AccessUser {
 	@Schema(description = "Access user ID", example = "81471222-5798-11e9-ae24-57fa13b361e1", accessMode = Schema.AccessMode.READ_ONLY)
 	private String id;
 
-	@Schema(description = "User identifier: AD account, or wso2:<WSO2 user>", example = "joe01doe")
+	@Schema(description = "User identifier: AD account, or client:<id> for a calling system", example = "joe01doe")
 	@NotNull
 	@ValidIdentifier
 	private String userId;

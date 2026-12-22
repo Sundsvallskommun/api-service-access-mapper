@@ -14,7 +14,8 @@ import static java.lang.annotation.ElementType.TYPE_USE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
 /**
- * A group id or user id that is written: only A-Z, a-z, 0-9, ., @, :, - and _. No whitespace or letters such as å, that
+ * A group id or user id that is written: only printable ASCII characters except space. No whitespace or letters such as
+ * å, that
  * the database could take for another id. A custom annotation rather than {@code @Pattern}, so that the schema shared
  * with the lookup response, which holds ids such as {@code LOCAL STORED USER ACCESS}, gets no pattern.
  */
@@ -26,7 +27,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 @Constraint(validatedBy = ValidIdentifierConstraintValidator.class)
 public @interface ValidIdentifier {
 
-	String message() default "can only contain A-Z, a-z, 0-9, ., @, :, - and _";
+	String message() default "can only contain printable ASCII characters except space";
 
 	Class<?>[] groups() default {};
 

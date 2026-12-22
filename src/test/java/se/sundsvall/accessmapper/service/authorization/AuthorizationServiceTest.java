@@ -49,6 +49,9 @@ class AuthorizationServiceTest {
 	private static final String NAMESPACE = "NS";
 	private static final String CALLER = "joe01doe";
 	private static final Principal CALLER_PRINCIPAL = Principal.adAccount(CALLER);
+	private static final Principal CLIENT = Principal.client("DOMAIN/portal");
+	private static final Caller NO_USER = new Caller(Optional.of(CLIENT), false, Optional.empty());
+	private static final Caller ON_BEHALF_OF_USER = new Caller(Optional.of(CLIENT), true, Optional.of(CALLER_PRINCIPAL));
 	private static final String OTHER_USER = "ann01doe";
 	private static final String OWN_GROUP = "11111111-1111-1111-1111-111111111111";
 	private static final String OTHER_GROUP = "22222222-2222-2222-2222-222222222222";
@@ -78,7 +81,7 @@ class AuthorizationServiceTest {
 
 	@Test
 	void unidentifiedCallerIsDenied() {
-		when(callerResolverMock.resolve()).thenReturn(Optional.empty());
+		when(callerResolverMock.resolve()).thenReturn(Caller.UNIDENTIFIED);
 
 		assertForbidden(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, OTHER_USER, R),
 			"Unidentified caller has no R access to NS/user/ann01doe");
@@ -137,6 +140,7 @@ class AuthorizationServiceTest {
 		assertForbidden(() -> service.verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, OWN_GROUP, R),
 			"Caller 'joe01doe' has no R access to NS/group/" + OWN_GROUP);
 		verify(callerResolverMock, times(2)).resolve();
+		verify(accessServiceMock, times(2)).getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CLIENT);
 		verify(accessServiceMock, times(2)).getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL);
 	}
 
@@ -210,14 +214,14 @@ class AuthorizationServiceTest {
 	}
 
 	@Test
-	void wso2CallerMayNotChangeItself() {
-		final var principal = Principal.wso2("access-loader");
-		when(callerResolverMock.resolve()).thenReturn(Optional.of(principal));
+	void clientMayNotChangeItself() {
+		final var principal = Principal.client("access-loader");
+		when(callerResolverMock.resolve()).thenReturn(new Caller(Optional.of(principal), false, Optional.empty()));
 		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, principal))
-			.thenReturn(new ResourceAccess(List.of(access("NS/user/**", RW)), Set.of()));
+			.thenReturn(new ResourceAccess(List.of(access("NS/user/**", RW)), List.of(), Set.of()));
 
-		assertForbidden(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, "WSO2:access-loader", RW),
-			"Caller 'wso2:access-loader' may not change NS/user/WSO2:access-loader, which gives access to themselves");
+		assertForbidden(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, "CLIENT:access-loader", RW),
+			"Caller 'client:access-loader' may not change NS/user/CLIENT:access-loader, which gives access to themselves");
 
 		verify(callerResolverMock).resolve();
 		verify(accessServiceMock).getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, principal);
@@ -231,6 +235,7 @@ class AuthorizationServiceTest {
 		assertThatNoException().isThrownBy(() -> service.verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, OTHER_USER, RW));
 		assertThatNoException().isThrownBy(() -> service.verifyGroupAccess(MUNICIPALITY_ID, NAMESPACE, OWN_GROUP, RW));
 		verify(callerResolverMock, times(2)).resolve();
+		verify(accessServiceMock, times(2)).getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CLIENT);
 		verify(accessServiceMock, times(2)).getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL);
 	}
 
@@ -284,7 +289,7 @@ class AuthorizationServiceTest {
 
 	@Test
 	void filterReadableForUnidentifiedCallerInLogModeHidesNothing() {
-		when(callerResolverMock.resolve()).thenReturn(Optional.empty());
+		when(callerResolverMock.resolve()).thenReturn(Caller.UNIDENTIFIED);
 
 		final var result = service(LOG).filterReadable(MUNICIPALITY_ID, NAMESPACE, USER, List.of(OTHER_USER), id -> id);
 
@@ -294,7 +299,7 @@ class AuthorizationServiceTest {
 
 	@Test
 	void failedLookupInLogModeLetsCallsThroughUnchecked() {
-		when(callerResolverMock.resolve()).thenReturn(Optional.of(CALLER_PRINCIPAL));
+		givenClientWithFullDelegateRights();
 		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL)).thenThrow(Problem.valueOf(BAD_GATEWAY, "AD is down"));
 		final var service = service(LOG);
 
@@ -302,12 +307,13 @@ class AuthorizationServiceTest {
 		assertThat(service.filterReadable(MUNICIPALITY_ID, NAMESPACE, USER, List.of(OTHER_USER), id -> id)).containsExactly(OTHER_USER);
 
 		verify(callerResolverMock, times(2)).resolve();
+		verify(accessServiceMock, times(2)).getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CLIENT);
 		verify(accessServiceMock, times(2)).getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL);
 	}
 
 	@Test
 	void failedLookupInEnforceModeIsPassedOn() {
-		when(callerResolverMock.resolve()).thenReturn(Optional.of(CALLER_PRINCIPAL));
+		givenClientWithFullDelegateRights();
 		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL)).thenThrow(Problem.valueOf(BAD_GATEWAY, "AD is down"));
 
 		assertThatThrownBy(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, OTHER_USER, RW))
@@ -342,7 +348,7 @@ class AuthorizationServiceTest {
 
 	@Test
 	void verifyNamespaceAccessWithoutCaller() {
-		when(callerResolverMock.resolve()).thenReturn(Optional.empty());
+		when(callerResolverMock.resolve()).thenReturn(Caller.UNIDENTIFIED);
 
 		assertForbidden(() -> service(ENFORCE).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, GROUP, R),
 			"Unidentified caller has no R access to any groups in namespace NS");
@@ -368,7 +374,7 @@ class AuthorizationServiceTest {
 
 	@Test
 	void verifyNamespaceAccessInLogModeWhenLookupFails() {
-		when(callerResolverMock.resolve()).thenReturn(Optional.of(CALLER_PRINCIPAL));
+		givenClientWithFullDelegateRights();
 		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL)).thenThrow(new IllegalStateException("bug"));
 
 		assertThatNoException().isThrownBy(() -> service(LOG).verifyNamespaceAccess(MUNICIPALITY_ID, NAMESPACE, USER, RW));
@@ -395,18 +401,120 @@ class AuthorizationServiceTest {
 		verifyCallerLookedUp();
 	}
 
+	@Test
+	void clientWithoutUserIsJudgedByItsOwnRights() {
+		givenClient(NO_USER, List.of(access("NS/user/**", RW)), List.of(access("OTHER/**", RW)));
+
+		assertThatNoException().isThrownBy(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, OTHER_USER, RW));
+		verifyOnlyClientLookedUp();
+	}
+
+	@Test
+	void namedUserIsIgnoredForClientWithoutDelegateRights() {
+		givenClient(ON_BEHALF_OF_USER, List.of(access("NS/user/**", RW)), List.of());
+
+		// Judged as the client, whose own entry this is not, so it may be changed
+		assertThatNoException().isThrownBy(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, CALLER, RW));
+		verifyOnlyClientLookedUp();
+	}
+
+	@ParameterizedTest(name = "delegate {0} {1} requiring {2}: {3}")
+	@CsvSource({
+		"NS/**,            RW, RW, true",
+		"NS/**,            R,  R,  true",
+		"NS/**,            R,  RW, false",
+		"NS/**,            LR, R,  false",
+		"NS/user/ann*,     RW, RW, true",
+		"NS/user/bob*,     RW, RW, false",
+		"NS/group/**,      RW, R,  false",
+		"OTHER/**,         RW, R,  false",
+		"ACCESS_MAPPER/**, RW, R,  false"
+	})
+	void callOnBehalfOfUserTakesMatchingDelegateRight(final String pattern, final AccessLevel level, final AccessLevel required, final boolean permitted) {
+		// The client's own resource rights must never make up for a missing delegate right
+		givenClient(ON_BEHALF_OF_USER, List.of(access("**", RW)), List.of(access(pattern, level)));
+		givenUser(Set.of(), access("NS/**", RW));
+		final var service = service(ENFORCE);
+
+		if (permitted) {
+			assertThatNoException().isThrownBy(() -> service.verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, OTHER_USER, required));
+		} else {
+			assertForbidden(() -> service.verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, OTHER_USER, required),
+				"Client 'client:DOMAIN/portal' may not call on behalf of a user for %s access to NS/user/ann01doe".formatted(required));
+		}
+		verifyCallerLookedUp();
+	}
+
+	@Test
+	void callOnBehalfOfUserTakesRightOfTheUser() {
+		givenClient(ON_BEHALF_OF_USER, List.of(access("**", RW)), List.of(access("NS/**", RW)));
+		givenUser(Set.of(), access("NS/user/**", R));
+
+		assertForbidden(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, OTHER_USER, RW),
+			"Caller 'joe01doe' has no RW access to NS/user/ann01doe");
+		verifyCallerLookedUp();
+	}
+
+	@Test
+	void invalidUserIsNotJudgedAsTheClient() {
+		givenClient(new Caller(Optional.of(CLIENT), true, Optional.empty()), List.of(access("**", RW)), List.of(access("NS/**", RW)));
+
+		assertForbidden(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, OTHER_USER, R),
+			"Unidentified user named by client 'client:DOMAIN/portal' has no R access to NS/user/ann01doe");
+		verifyOnlyClientLookedUp();
+	}
+
+	@Test
+	void delegateRightForEveryNamespaceDoesNotReachOwnNamespace() {
+		givenClient(ON_BEHALF_OF_USER, List.of(), List.of(access("**", RW)));
+		givenUser(Set.of(), access("**", RW), access("ACCESS_MAPPER/**", RW));
+
+		assertForbidden(() -> service(ENFORCE).verifyNamespaceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, USER, RW),
+			"Client 'client:DOMAIN/portal' may not call on behalf of a user for RW access to ACCESS_MAPPER/user");
+		verifyCallerLookedUp();
+	}
+
+	@Test
+	void filterReadableKeepsWhatBothClientAndUserMayRead() {
+		givenClient(ON_BEHALF_OF_USER, List.of(access("**", RW)), List.of(access("NS/user/a*", R)));
+		givenUser(Set.of(), access("NS/user/*01doe", R));
+
+		final var result = service(ENFORCE).filterReadable(MUNICIPALITY_ID, NAMESPACE, USER, List.of("ann01doe", "ann02doe", "bob01doe"), id -> id);
+
+		assertThat(result).containsExactly("ann01doe");
+		verifyCallerLookedUp();
+	}
+
 	private AuthorizationService service(final Mode mode) {
-		return new AuthorizationService(new AuthorizationProperties(mode, OWN_NAMESPACE, new AuthorizationProperties.Wso2(null, "sub", List.of())), callerResolverMock, accessServiceMock);
+		return new AuthorizationService(new AuthorizationProperties(mode, OWN_NAMESPACE, new AuthorizationProperties.Client("x-client-jwt", "sub")), callerResolverMock, accessServiceMock);
 	}
 
 	private void givenCaller(final Set<String> adGroupIds, final Access... grants) {
-		when(callerResolverMock.resolve()).thenReturn(Optional.of(CALLER_PRINCIPAL));
-		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL)).thenReturn(new ResourceAccess(List.of(grants), adGroupIds));
+		givenClientWithFullDelegateRights();
+		givenUser(adGroupIds, grants);
+	}
+
+	private void givenClientWithFullDelegateRights() {
+		givenClient(ON_BEHALF_OF_USER, List.of(), List.of(access("**", RW), access("ACCESS_MAPPER/**", RW)));
+	}
+
+	private void givenClient(final Caller caller, final List<Access> grants, final List<Access> delegations) {
+		when(callerResolverMock.resolve()).thenReturn(caller);
+		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CLIENT)).thenReturn(new ResourceAccess(grants, delegations, Set.of()));
+	}
+
+	private void givenUser(final Set<String> adGroupIds, final Access... grants) {
+		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL)).thenReturn(new ResourceAccess(List.of(grants), List.of(), adGroupIds));
 	}
 
 	private void verifyCallerLookedUp() {
-		verify(callerResolverMock).resolve();
+		verifyOnlyClientLookedUp();
 		verify(accessServiceMock).getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL);
+	}
+
+	private void verifyOnlyClientLookedUp() {
+		verify(callerResolverMock).resolve();
+		verify(accessServiceMock).getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CLIENT);
 	}
 
 	private static Access access(final String pattern, final AccessLevel level) {

@@ -1,10 +1,8 @@
 package se.sundsvall.accessmapper.service.authorization;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,21 +41,27 @@ import static se.sundsvall.dept44.util.LogUtils.sanitizeForLogging;
  * Nobody may change their own user entry or a group they are a member of, as that would give themselves access. The
  * one exception is a full superuser in access-mapper's own namespace: holding all rights already, they can not gain
  * any there.
+ * <p>
+ * A client may call on behalf of a user, named in {@code X-Sent-By}, where it has access of type {@code delegate}, with
+ * the same patterns and levels. Such a call takes both the delegate right of the client and the resource right of the
+ * user. Once a client has delegate rights, a call naming a user is never judged by the client's own resource rights, as
+ * the user could then get access they do not have. For a client without delegate rights the header is ignored.
  */
 @Service
 public class AuthorizationService {
 
 	private static final String DENIED_ACCESS = "%s has no %s access to %s";
+	private static final String DENIED_DELEGATE = "Client '%s' may not call on behalf of a user for %s access to %s";
 	private static final String DENIED_SELF = "%s may not change %s, which gives access to themselves";
 	private static final String DENIED_NAMESPACE = "%s has no %s access to any %s in namespace %s";
 	private static final String DENIED_OWN_NAMESPACE = "%s may not change %s: only superusers may change namespace %s";
 	private static final String NO_CALLER = "Unidentified caller";
+	private static final String NO_USER = "Unidentified user named by client '%s'";
 
 	private static final Logger LOG = LoggerFactory.getLogger(AuthorizationService.class);
 	private static final String CONTEXT_ATTRIBUTE = AuthorizationService.class.getName() + ".context.";
 	private static final String SEPARATOR = "/";
 	private static final String ANY = "**";
-	private static final Set<AccessLevel> ADMIN_LEVELS = Set.of(R, RW);
 
 	private final AuthorizationProperties properties;
 	private final CallerResolver callerResolver;
@@ -115,14 +119,7 @@ public class AuthorizationService {
 			return;
 		}
 
-		if (context.principal().isEmpty() || !mayAccessAnyOf(context, namespace, kind, required)) {
-			deny(DENIED_NAMESPACE.formatted(describe(context), required, kind.plural(), namespace));
-			return;
-		}
-
-		if (required == RW && isOwnNamespace(namespace) && !isFullSuperuser(context)) {
-			deny(DENIED_OWN_NAMESPACE.formatted(describe(context), namespace + SEPARATOR + kind.segment(), properties.namespace()));
-		}
+		findNamespaceDenial(context, namespace, kind, required).ifPresent(this::deny);
 	}
 
 	/**
@@ -145,13 +142,15 @@ public class AuthorizationService {
 		if (!context.lookedUp()) {
 			return entries;
 		}
-		if (context.principal().isEmpty() || !mayAccessAnyOf(context, namespace, kind, R)) {
-			deny(DENIED_NAMESPACE.formatted(describe(context), R, kind.plural(), namespace));
+
+		final var denial = findNamespaceDenial(context, namespace, kind, R);
+		if (denial.isPresent()) {
+			deny(denial.get());
 			return entries;
 		}
 
 		final var readable = entries.stream()
-			.filter(entry -> grantedLevel(context, namespace, path(namespace, kind, idOf.apply(entry))).isPresent())
+			.filter(entry -> findDenial(context, namespace, kind, idOf.apply(entry), R).isEmpty())
 			.toList();
 
 		if (readable.size() == entries.size() || properties.mode() == ENFORCE) {
@@ -173,55 +172,75 @@ public class AuthorizationService {
 			return;
 		}
 
+		findDenial(context, namespace, kind, id, required).ifPresent(this::deny);
+	}
+
+	/**
+	 * @return why the caller may not access any group or user of the kind in the namespace, empty if it may
+	 */
+	private Optional<String> findNamespaceDenial(final CallerContext context, final String namespace, final ResourceKind kind, final AccessLevel required) {
+		final var path = namespace + SEPARATOR + kind.segment();
+
+		final var delegateDenial = context.delegation()
+			.filter(delegation -> !mayPermitAnyOf(delegation.rights(), namespace, path, required))
+			.map(delegation -> DENIED_DELEGATE.formatted(delegation.client().userId(), required, path));
+		if (delegateDenial.isPresent()) {
+			return delegateDenial;
+		}
+		if (!mayPermitAnyOf(context.access().grants(), namespace, path, required)) {
+			return Optional.of(DENIED_NAMESPACE.formatted(describe(context), required, kind.plural(), namespace));
+		}
+		if (required == RW && isOwnNamespace(namespace) && !isFullSuperuser(context)) {
+			return Optional.of(DENIED_OWN_NAMESPACE.formatted(describe(context), path, properties.namespace()));
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * @return why the caller may not access the group or user, empty if it may
+	 */
+	private Optional<String> findDenial(final CallerContext context, final String namespace, final ResourceKind kind, final String id, final AccessLevel required) {
 		final var path = path(namespace, kind, id);
 
-		final var permitted = context.principal().isPresent() && grantedLevel(context, namespace, path)
-			.filter(granted -> satisfies(granted, required))
-			.isPresent();
-		if (!permitted) {
-			deny(DENIED_ACCESS.formatted(describe(context), required, path));
-			return;
+		final var delegateDenial = context.delegation()
+			.filter(delegation -> !permits(delegation.rights(), namespace, path, required))
+			.map(delegation -> DENIED_DELEGATE.formatted(delegation.client().userId(), required, path));
+		if (delegateDenial.isPresent()) {
+			return delegateDenial;
 		}
-
+		if (!permits(context.access().grants(), namespace, path, required)) {
+			return Optional.of(DENIED_ACCESS.formatted(describe(context), required, path));
+		}
 		if (required != RW) {
-			return;
+			return Optional.empty();
 		}
-
 		if (isOwnNamespace(namespace)) {
 			// A full superuser holds every right already, so changing their own entry or group gives them nothing new
-			if (!isFullSuperuser(context)) {
-				deny(DENIED_OWN_NAMESPACE.formatted(describe(context), path, properties.namespace()));
-			}
-			return;
+			return Optional.of(DENIED_OWN_NAMESPACE.formatted(describe(context), path, properties.namespace()))
+				.filter(denial -> !isFullSuperuser(context));
 		}
-
-		if (isSelf(context, kind, id)) {
-			deny(DENIED_SELF.formatted(describe(context), path));
-		}
+		return Optional.of(DENIED_SELF.formatted(describe(context), path))
+			.filter(denial -> isSelf(context, kind, id));
 	}
 
 	/**
-	 * @return true if any pattern of the required level could match a group or user of the kind in the namespace
+	 * @return true if any of the rights, at the required level, matches the path
 	 */
-	private boolean mayAccessAnyOf(final CallerContext context, final String namespace, final ResourceKind kind, final AccessLevel required) {
-		final var path = namespace + SEPARATOR + kind.segment();
-		return context.access().grants().stream()
-			.filter(access -> ADMIN_LEVELS.contains(access.getAccessLevel()))
-			.filter(access -> satisfies(access.getAccessLevel(), required))
-			.filter(access -> appliesTo(access.getPattern(), namespace))
-			.anyMatch(access -> pathMatcher.matchStart(access.getPattern(), path));
+	private boolean permits(final List<Access> rights, final String namespace, final String path, final AccessLevel required) {
+		return rights.stream()
+			.filter(right -> satisfies(right.getAccessLevel(), required))
+			.filter(right -> appliesTo(right.getPattern(), namespace))
+			.anyMatch(right -> pathMatcher.match(right.getPattern(), path));
 	}
 
 	/**
-	 * @return the most permissive level of the patterns matching the path, LR not counting as a right
+	 * @return true if any of the rights, at the required level, could match something below the path
 	 */
-	private Optional<AccessLevel> grantedLevel(final CallerContext context, final String namespace, final String path) {
-		return context.access().grants().stream()
-			.filter(access -> ADMIN_LEVELS.contains(access.getAccessLevel()))
-			.filter(access -> appliesTo(access.getPattern(), namespace))
-			.filter(access -> pathMatcher.match(access.getPattern(), path))
-			.map(Access::getAccessLevel)
-			.max(Comparator.comparing(level -> level == RW));
+	private boolean mayPermitAnyOf(final List<Access> rights, final String namespace, final String path, final AccessLevel required) {
+		return rights.stream()
+			.filter(right -> satisfies(right.getAccessLevel(), required))
+			.filter(right -> appliesTo(right.getPattern(), namespace))
+			.anyMatch(right -> pathMatcher.matchStart(right.getPattern(), path));
 	}
 
 	/**
@@ -235,8 +254,11 @@ public class AuthorizationService {
 		return properties.namespace().equalsIgnoreCase(namespace);
 	}
 
+	/**
+	 * RW is enough for everything and R for reading. LR is never enough.
+	 */
 	private static boolean satisfies(final AccessLevel granted, final AccessLevel required) {
-		return granted == RW || granted == required;
+		return granted == RW || (granted == R && required == R);
 	}
 
 	private static boolean isSelf(final CallerContext context, final ResourceKind kind, final String id) {
@@ -270,6 +292,7 @@ public class AuthorizationService {
 	private static String describe(final CallerContext context) {
 		return context.principal()
 			.map(principal -> "Caller '%s'".formatted(principal.userId()))
+			.or(() -> context.delegation().map(delegation -> NO_USER.formatted(delegation.client().userId())))
 			.orElse(NO_CALLER);
 	}
 
@@ -299,35 +322,65 @@ public class AuthorizationService {
 	}
 
 	private CallerContext lookUpCallerContext(final String municipalityId) {
-		final var principal = callerResolver.resolve();
+		final var caller = callerResolver.resolve();
 		try {
-			final var access = principal
-				.map(caller -> accessService.getResourceAccess(municipalityId, properties.namespace(), caller))
-				.orElse(ResourceAccess.NONE);
-			return new CallerContext(principal, access, true);
+			return caller.client()
+				.map(client -> toCallerContext(municipalityId, caller, client))
+				.orElse(CallerContext.UNIDENTIFIED);
 		} catch (final RuntimeException e) {
 			if (properties.mode() == ENFORCE) {
 				throw e;
 			}
 			// LOG mode must never stop a call, e.g. when Active Directory is down
-			final var context = new CallerContext(principal, ResourceAccess.NONE, false);
+			final var clientId = sanitizeForLogging(caller.client().map(Principal::userId).orElse(NO_CALLER));
 			if (e instanceof ThrowableProblem) {
 				// An answer from an integration, such as Active Directory being down
-				LOG.warn("Access control (LOG): the rights of {} could not be looked up, so the call is not checked: {}", sanitizeForLogging(describe(context)),
-					sanitizeForLogging(e.getMessage()));
+				LOG.warn("Access control (LOG): rights could not be looked up, so the call from '{}' is not checked: {}", clientId, sanitizeForLogging(e.getMessage()));
 			} else {
 				// Anything else is a bug, which must not pass unnoticed during the rollout
-				LOG.error("Access control (LOG): the rights of {} could not be looked up, so the call is not checked", sanitizeForLogging(describe(context)), e);
+				LOG.error("Access control (LOG): rights could not be looked up, so the call from '{}' is not checked", clientId, e);
 			}
-			return context;
+			return CallerContext.NOT_LOOKED_UP;
 		}
 	}
 
 	/**
-	 * @param principal the caller, if identified
-	 * @param access    the caller's rights
-	 * @param lookedUp  false if the rights could not be looked up, which in LOG mode leaves the call unchecked
+	 * Decides whose rights the call is judged by: the client's own, or those of the user it names.
 	 */
-	private record CallerContext(Optional<Principal> principal, ResourceAccess access, boolean lookedUp) {
+	private CallerContext toCallerContext(final String municipalityId, final Caller caller, final Principal client) {
+		final var clientAccess = accessService.getResourceAccess(municipalityId, properties.namespace(), client);
+
+		if (!caller.namesUser() || clientAccess.delegations().isEmpty()) {
+			if (caller.namesUser()) {
+				LOG.info("X-Sent-By ignored: client '{}' has no delegate rights", sanitizeForLogging(client.userId()));
+			}
+			return new CallerContext(Optional.of(client), clientAccess, Optional.empty(), true);
+		}
+
+		// From here on the client's own resource rights are out of the picture, also when no valid user is named
+		final var userAccess = caller.user()
+			.map(user -> accessService.getResourceAccess(municipalityId, properties.namespace(), user))
+			.orElse(ResourceAccess.NONE);
+		return new CallerContext(caller.user(), userAccess, Optional.of(new Delegation(client, clientAccess.delegations())), true);
+	}
+
+	/**
+	 * @param client the client calling on behalf of a user
+	 * @param rights where it may do so
+	 */
+	private record Delegation(Principal client, List<Access> rights) {
+	}
+
+	/**
+	 * @param principal  whose rights the call is judged by: the client, or the user it calls on behalf of. Empty if
+	 *                   nobody could be identified, who then has no rights
+	 * @param access     the rights of the principal
+	 * @param delegation the client and its delegate rights, when it calls on behalf of a user
+	 * @param lookedUp   false if the rights could not be looked up, which in LOG mode leaves the call unchecked
+	 */
+	private record CallerContext(Optional<Principal> principal, ResourceAccess access, Optional<Delegation> delegation, boolean lookedUp) {
+
+		private static final CallerContext UNIDENTIFIED = new CallerContext(Optional.empty(), ResourceAccess.NONE, Optional.empty(), true);
+		private static final CallerContext NOT_LOOKED_UP = new CallerContext(Optional.empty(), ResourceAccess.NONE, Optional.empty(), false);
 	}
 }

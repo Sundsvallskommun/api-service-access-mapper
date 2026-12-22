@@ -311,22 +311,25 @@ class AccessServiceTest {
 	}
 
 	@Test
-	void getResourceAccessForWso2User() {
+	void getResourceAccessForClient() {
 		// Arrange
 		final var userEntity = AccessUserEntity.create()
-			.withUserId("wso2:access-loader")
-			.withAccessByType(List.of(AccessTypeEntity.create().withType("resource").withAccess(List.of(AccessEntity.create().withPattern("NS/user/**").withAccessLevel("RW")))));
+			.withUserId("client:access-loader")
+			.withAccessByType(List.of(
+				AccessTypeEntity.create().withType("resource").withAccess(List.of(AccessEntity.create().withPattern("NS/user/**").withAccessLevel("RW"))),
+				AccessTypeEntity.create().withType("delegate").withAccess(List.of(AccessEntity.create().withPattern("OTHER/**").withAccessLevel("R"), AccessEntity.create().withAccessLevel("RW")))));
 
-		when(accessUserRepositoryMock.findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, "wso2:access-loader")).thenReturn(List.of(userEntity));
+		when(accessUserRepositoryMock.findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, "client:access-loader")).thenReturn(List.of(userEntity));
 
 		// Act
-		final var result = service.getResourceAccess(MUNICIPALITY_ID, NAMESPACE, Principal.wso2("access-loader"));
+		final var result = service.getResourceAccess(MUNICIPALITY_ID, NAMESPACE, Principal.client("access-loader"));
 
 		// Assert
 		assertThat(result.adGroupIds()).isEmpty();
 		assertThat(result.grants()).containsExactly(Access.create().withPattern("NS/user/**").withAccessLevel(AccessLevel.RW));
+		assertThat(result.delegations()).containsExactly(Access.create().withPattern("OTHER/**").withAccessLevel(AccessLevel.R));
 
-		verify(accessUserRepositoryMock).findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, "wso2:access-loader");
+		verify(accessUserRepositoryMock).findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, "client:access-loader");
 		verifyNoInteractions(activeDirectoryClientMock, accessGroupRepositoryMock);
 	}
 

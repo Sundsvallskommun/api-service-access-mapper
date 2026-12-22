@@ -34,14 +34,13 @@ integration:
 authorization:
   mode: 'OFF'
   namespace: ACCESS_MAPPER
-  wso2:
-    # The header holding the gateway JWT. Only trusted when it is one of dept44's verifiers
+  client:
+    # header-name: the header holding the JWT that identifies the calling system. Set per environment, and required
+    # when mode is LOG or ENFORCE. Only trusted when it is one of dept44's verifiers
     # (dept44.jwt-verification.verifiers.*.header-name) and verification is enabled.
-    header-name: x-jwt-assertion
-    user-claim: sub
-    # trusted-users: the WSO2 users that may name their user in X-Sent-By, e.g. [svc-draken-avvikelse].
-    # X-Sent-By from anyone else is ignored and the caller is judged as itself. '*' trusts every caller, also one
-    # without a verified JWT: only for environments without a gateway. Default: none.
+    #
+    # The claim holding the id of the calling system. The id is used unchanged, and its rights are stored as client:<id>.
+    id-claim: sub
 
 resilience4j:
   circuitbreaker:

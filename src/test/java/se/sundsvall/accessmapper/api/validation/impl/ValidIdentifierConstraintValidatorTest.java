@@ -12,7 +12,7 @@ class ValidIdentifierConstraintValidatorTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"joe01doe", "wso2:access-loader@carbon.super", "550e8400-e29b-41d4-a716-446655440000", "first.last_1"
+		"joe01doe", "client:DOMAIN/access-loader", "client:access-loader@example.com", "550e8400-e29b-41d4-a716-446655440000", "first.last_1"
 	})
 	void testValidValue(final String value) {
 		assertThat(validator.isValid(value, null)).isTrue();
@@ -26,7 +26,7 @@ class ValidIdentifierConstraintValidatorTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"", "joe01doe ", " joe01doe", "joe 01doe", "jöe01doe", "joe/01doe", "LOCAL STORED USER ACCESS"
+		"", "joe01doe ", " joe01doe", "joe 01doe", "joe\t01doe", "jöe01doe", "LOCAL STORED USER ACCESS"
 	})
 	void testInvalidValue(final String value) {
 		assertThat(validator.isValid(value, null)).isFalse();

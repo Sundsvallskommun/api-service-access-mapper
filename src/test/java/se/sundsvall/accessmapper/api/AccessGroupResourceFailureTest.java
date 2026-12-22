@@ -62,7 +62,7 @@ class AccessGroupResourceFailureTest {
 		assertThat(response).isNotNull();
 		assertThat(response.getViolations())
 			.extracting(Violation::field, Violation::message)
-			.containsExactly(tuple("groupId", "can only contain A-Z, a-z, 0-9, ., @, :, - and _"));
+			.containsExactly(tuple("groupId", "can only contain printable ASCII characters except space"));
 		verifyNoInteractions(accessGroupServiceMock);
 	}
 

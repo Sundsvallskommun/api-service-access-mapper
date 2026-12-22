@@ -1,0 +1,14 @@
+{
+	"request": {
+		"method": "GET",
+		"urlPath": "/api-active-directory/2281/usergroups/personal/admin01"
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "application/json"
+		},
+		"bodyFileName": "common/responses/api-active-directory-no-groups.json",
+		"status": 200
+	},
+	"name": "api-active-directory"
+}

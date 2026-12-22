@@ -132,40 +132,68 @@ access-mapper's own model. The lookup `/{municipalityId}/{namespace}/access/ad/{
   users in it, e.g. `MY_NAMESPACE/group/<AD group GUID>` or `MY_NAMESPACE/user/**`. The level is `R` (read) or `RW`
   (read and write).
 - **An admin of a namespace may only change that namespace.** `**` covers every namespace except access-mapper's own.
+- **Managing rights and having access are separate**: an admin may give others any access within the namespace, groups or
+  users they manage, even access they do not have themselves. Whoever creates the admin is responsible for the scope.
 - **access-mapper's own namespace** can only be changed by a full superuser (`**` and `ACCESS_MAPPER/**`, both `RW`),
   so no delegated admin can create admins or superusers. Reading it takes a pattern that names it, e.g.
   `ACCESS_MAPPER/user/**` at `R`.
 - **Nobody may give themselves access**: changing one's own user entry, or a group one is a member of, is denied.
   A full superuser (`**` and `ACCESS_MAPPER/**`, both `RW`) is exempt in access-mapper's own namespace only, as they
   hold every right there already.
-- **The caller** is the WSO2 user of the gateway JWT (e.g. access-loader); its rights are stored as user
-  `wso2:<WSO2 user>`, so it can never be mistaken for an AD account. The JWT is only trusted when dept44 verifies it
-  (`dept44.jwt-verification`), with `authorization.wso2.header-name` set to one of its verifiers' headers.
-- **Calls on behalf of a user**: a WSO2 user listed in `authorization.wso2.trusted-users` may name the AD account it
-  calls for in `X-Sent-By` (`<adAccount>; type=adAccount`), and that user's rights then apply, until a verified identity
-  is available. From any other caller `X-Sent-By` is ignored and the caller is judged as itself.
-- **Unauthorized calls** get 403 and are logged. List endpoints return only what the caller may read.
+- **The caller** is the calling system (e.g. access-loader), identified by a claim in a JWT: `authorization.client.id-claim`
+  in the header `authorization.client.header-name`. Its rights are stored as user `client:<id>`, where the id is the value
+  of the claim, unchanged, so it can never be mistaken for an AD account. The JWT is only trusted when dept44 verifies it
+  (`dept44.jwt-verification`), with the header being one of its verifiers' headers.
+- **Calls on behalf of a user**: a client may name the AD account it calls for in `X-Sent-By`
+  (`<adAccount>; type=adAccount`), until a verified identity is available. Where it may do so is given by access of type
+  `delegate` on its entry in access-mapper's own namespace, with the same patterns and levels as `resource`, e.g.
+  `MY_NAMESPACE/**` `RW`. Such a call takes both a delegate right of the client and a resource right of the user:
+
+  |                                     Call                                     |             Judged as             |
+  |------------------------------------------------------------------------------|-----------------------------------|
+  | No `X-Sent-By`                                                               | The client                        |
+  | `X-Sent-By`, and the client has no delegate rights at all                    | The client, the header is ignored |
+  | `X-Sent-By`, and the client has a delegate right matching the path and level | The user                          |
+  | `X-Sent-By`, and the client only has delegate rights that do not match       | Nobody, 403                       |
+  | The client has delegate rights, but `X-Sent-By` is not a valid AD account    | Nobody, 403                       |
+
+  As for `resource`, `**` does not reach access-mapper's own namespace.
+
+- **Unauthorized calls** get 403 and are logged. List endpoints return only what the caller may read, which for a call on
+  behalf of a user is what both the client and the user may read.
 
 ```yaml
 authorization:
   mode: 'LOG'            # 'OFF' (default), 'LOG' (log what would be denied) or 'ENFORCE'
   namespace: ACCESS_MAPPER
-  wso2:
-    header-name: x-jwt-assertion
-    user-claim: sub
-    trusted-users:       # WSO2 users that may send X-Sent-By
-      - <draken-avvikelse WSO2 user>
+  client:
+    header-name: <header>  # holds the JWT; required for 'LOG' and 'ENFORCE', the service does not start without it
+    id-claim: sub          # the claim that identifies the calling system
 ```
 
 **Rollout**
 
-1. Add the first superuser without the API: [tools/db_scripts/seed-first-admin.sql](tools/db_scripts/seed-first-admin.sql)
-   (an AD group or a single AD account; any group will do in test).
-2. Set `mode: 'LOG'` and give the current callers rights through the API, as the superuser, e.g.
-   `POST /2281/ACCESS_MAPPER/access-config/user` with user id `wso2:<access-loader's WSO2 user>` and pattern
-   `<namespace>/user/**` `RW`.
-3. Check the log for `Access control (LOG): would deny` until no expected call shows up.
-4. Set `mode: 'ENFORCE'`.
+1. Before deploying, find existing entries whose id is no longer accepted:
+   [tools/db_scripts/find-invalid-identifiers.sql](tools/db_scripts/find-invalid-identifiers.sql). `userId` and `groupId`
+   are required and restricted to printable ASCII except space on `POST` and `PUT`, also with `mode: 'OFF'`, so such an
+   entry can not be updated without changing its id.
+2. Add the first superuser without the API: [tools/db_scripts/seed-first-admin.sql](tools/db_scripts/seed-first-admin.sql)
+   (an AD group or a single AD account; any group will do in test). It also gives the client the superusers use the
+   delegate right `ACCESS_MAPPER/**`, without which they can not administer anything in `ENFORCE`.
+3. Turn on JWT verification (`dept44.jwt-verification`), still with `mode: 'OFF'`. **This affects every API endpoint, the
+   lookup `/access/ad/{adId}` included**: a call without a valid JWT gets 401, whatever `authorization.mode` is. So first
+   - check that all callers of the lookup, and of the other endpoints, come through the gateway that adds the JWT, and do
+     not call the service directly, e.g. inside the cluster;
+   - do not exempt the lookup with `excluded-paths`: access-mapper trusts no JWT if any path is excluded, so no client
+     would be identified.
+
+   Let it run until no expected call gets 401 before going on.
+4. Set `client.header-name`, `client.id-claim` and `mode: 'LOG'`, and give the current clients rights through the API, as
+   the superuser, e.g. `POST /2281/ACCESS_MAPPER/access-config/user` with user id `client:<access-loader's id>`, type
+   `resource` and pattern `<namespace>/user/**` `RW`. A client that calls on behalf of its users needs type `delegate`
+   instead.
+5. Check the log for `Access control (LOG): would deny` until no expected call shows up.
+6. Set `mode: 'ENFORCE'`.
 
 ### Additional Notes
 

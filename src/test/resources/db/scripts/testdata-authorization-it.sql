@@ -30,3 +30,25 @@ VALUES ('acc-001', 'at-001', 'FA/**', 'R'),
        ('acc-005', 'at-004', 'NAMESPACE-1/group/**', 'R'),
        ('acc-006', 'at-005', '**', 'RW'),
        ('acc-007', 'at-005', 'ACCESS_MAPPER/**', 'RW');
+
+-- The clients (calling systems)
+--   DOMAIN/portal: may call on behalf of users everywhere
+--   DOMAIN/limited: may only read joe... of NAMESPACE-1 on behalf of users, though it may change all of it itself
+--   DOMAIN/loader: may change the users of NAMESPACE-1 itself, but not call on behalf of users
+INSERT INTO access_user (id, municipality_id, namespace, user_id, origin)
+VALUES ('aaaaaaaa-0000-0000-0000-000000000001', '2281', 'ACCESS_MAPPER', 'client:DOMAIN/portal', 'MANUAL'),
+       ('aaaaaaaa-0000-0000-0000-000000000002', '2281', 'ACCESS_MAPPER', 'client:DOMAIN/limited', 'MANUAL'),
+       ('aaaaaaaa-0000-0000-0000-000000000003', '2281', 'ACCESS_MAPPER', 'client:DOMAIN/loader', 'MANUAL');
+
+INSERT INTO access_type (id, type, access_user_id)
+VALUES ('at-006', 'delegate', 'aaaaaaaa-0000-0000-0000-000000000001'),
+       ('at-007', 'delegate', 'aaaaaaaa-0000-0000-0000-000000000002'),
+       ('at-008', 'resource', 'aaaaaaaa-0000-0000-0000-000000000002'),
+       ('at-009', 'resource', 'aaaaaaaa-0000-0000-0000-000000000003');
+
+INSERT INTO access (id, access_type_id, pattern, access_level)
+VALUES ('acc-008', 'at-006', '**', 'RW'),
+       ('acc-009', 'at-006', 'ACCESS_MAPPER/**', 'RW'),
+       ('acc-010', 'at-007', 'NAMESPACE-1/user/joe*', 'R'),
+       ('acc-011', 'at-008', 'NAMESPACE-1/**', 'RW'),
+       ('acc-012', 'at-009', 'NAMESPACE-1/user/**', 'RW');

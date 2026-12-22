@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.sundsvall.accessmapper.service.authorization.Principal.Type.AD_ACCOUNT;
-import static se.sundsvall.accessmapper.service.authorization.Principal.Type.WSO2;
+import static se.sundsvall.accessmapper.service.authorization.Principal.Type.CLIENT;
 
 class PrincipalTest {
 
@@ -19,12 +19,12 @@ class PrincipalTest {
 	}
 
 	@Test
-	void wso2() {
-		final var principal = Principal.wso2("access-loader");
+	void client() {
+		final var principal = Principal.client("access-loader");
 
-		assertThat(principal.type()).isEqualTo(WSO2);
+		assertThat(principal.type()).isEqualTo(CLIENT);
 		assertThat(principal.id()).isEqualTo("access-loader");
 		assertThat(principal.isAdAccount()).isFalse();
-		assertThat(principal.userId()).isEqualTo("wso2:access-loader");
+		assertThat(principal.userId()).isEqualTo("client:access-loader");
 	}
 }

@@ -43,7 +43,7 @@ class AccessUserConfigResourceFailureTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"joe01doe ", " joe01doe", "jöe01doe", "joe 01doe", "joe/01doe", ""
+		"joe01doe ", " joe01doe", "jöe01doe", "joe 01doe", ""
 	})
 	void createAccessUserWithInvalidUserId(final String userId) {
 
@@ -62,7 +62,7 @@ class AccessUserConfigResourceFailureTest {
 		assertThat(response).isNotNull();
 		assertThat(response.getViolations())
 			.extracting(Violation::field, Violation::message)
-			.containsExactly(tuple("userId", "can only contain A-Z, a-z, 0-9, ., @, :, - and _"));
+			.containsExactly(tuple("userId", "can only contain printable ASCII characters except space"));
 		verifyNoInteractions(accessUserServiceMock);
 	}
 

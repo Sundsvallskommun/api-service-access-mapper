@@ -722,7 +722,7 @@ components:
           readOnly: true
         userId:
           type: string
-          description: "User identifier: AD account, or wso2:<WSO2 user>"
+          description: "User identifier: AD account, or client:<id> for a calling system"
           example: joe01doe
         origin:
           type: string
