@@ -333,6 +333,25 @@ class AccessServiceTest {
 		verifyNoInteractions(activeDirectoryClientMock, accessGroupRepositoryMock);
 	}
 
+	@Test
+	void getResourceAccessForClientWithIncompleteDelegateEntry() {
+		// Arrange
+		final var userEntity = AccessUserEntity.create()
+			.withUserId("client:access-loader")
+			.withAccessByType(List.of(AccessTypeEntity.create().withType("delegate").withAccess(List.of(AccessEntity.create().withAccessLevel("RW")))));
+
+		when(accessUserRepositoryMock.findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, "client:access-loader")).thenReturn(List.of(userEntity));
+
+		// Act
+		final var result = service.getResourceAccess(MUNICIPALITY_ID, NAMESPACE, Principal.client("access-loader"));
+
+		// Assert
+		assertThat(result.delegations()).isEmpty();
+		assertThat(result.isDelegate()).isTrue();
+
+		verify(accessUserRepositoryMock).findAllByMunicipalityIdAndNamespaceAndUserId(MUNICIPALITY_ID, NAMESPACE, "client:access-loader");
+	}
+
 	@AfterEach
 	void verifyNoMoreInteractionsOnMocks() {
 		verifyNoMoreInteractions(activeDirectoryClientMock, accessGroupRepositoryMock, accessUserRepositoryMock);

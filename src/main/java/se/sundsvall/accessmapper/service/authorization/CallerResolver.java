@@ -34,6 +34,9 @@ public class CallerResolver {
 
 	private static final Logger LOG = LoggerFactory.getLogger(CallerResolver.class);
 	private static final Pattern AD_ACCOUNT_PATTERN = Pattern.compile("[A-Za-z0-9._-]+");
+	// As ValidIdentifier: the database could take an id with other characters, such as é or a trailing space, for another
+	// id
+	private static final Pattern CLIENT_ID_PATTERN = Pattern.compile("[!-~]+");
 
 	private final AuthorizationProperties properties;
 	private final ObjectProvider<JwtVerificationProperties> jwtVerificationProperties;
@@ -92,7 +95,7 @@ public class CallerResolver {
 	private Optional<String> readClientId(final String jwt) {
 		try {
 			return Optional.ofNullable(JWTParser.parse(jwt).getJWTClaimsSet().getStringClaim(properties.client().idClaim()))
-				.filter(id -> hasText(id));
+				.filter(id -> CLIENT_ID_PATTERN.matcher(id).matches());
 		} catch (final ParseException e) {
 			LOG.info("The id of the calling system could not be read from the JWT: {}", e.getMessage());
 			return Optional.empty();

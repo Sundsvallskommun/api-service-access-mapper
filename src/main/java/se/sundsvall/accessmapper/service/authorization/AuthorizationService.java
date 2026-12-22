@@ -350,7 +350,7 @@ public class AuthorizationService {
 	private CallerContext toCallerContext(final String municipalityId, final Caller caller, final Principal client) {
 		final var clientAccess = accessService.getResourceAccess(municipalityId, properties.namespace(), client);
 
-		if (!caller.namesUser() || clientAccess.delegations().isEmpty()) {
+		if (!caller.namesUser() || !clientAccess.isDelegate()) {
 			if (caller.namesUser()) {
 				LOG.info("X-Sent-By ignored: client '{}' has no delegate rights", sanitizeForLogging(client.userId()));
 			}

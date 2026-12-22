@@ -188,11 +188,14 @@ authorization:
      would be identified.
 
    Let it run until no expected call gets 401 before going on.
+
 4. Set `client.header-name`, `client.id-claim` and `mode: 'LOG'`, and give the current clients rights through the API, as
    the superuser, e.g. `POST /2281/ACCESS_MAPPER/access-config/user` with user id `client:<access-loader's id>`, type
    `resource` and pattern `<namespace>/user/**` `RW`. A client that calls on behalf of its users needs type `delegate`
    instead.
+
 5. Check the log for `Access control (LOG): would deny` until no expected call shows up.
+
 6. Set `mode: 'ENFORCE'`.
 
 ### Additional Notes

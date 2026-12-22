@@ -189,6 +189,17 @@ class CallerResolverTest {
 		assertThat(resolver(JWT_HEADER).resolve().client()).isEmpty();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"DOMAIN/áccess-loader", "DOMAIN/access-loader ", "DOMAIN/access loader", " ", ""
+	})
+	void clientIdTheDatabaseCouldTakeForAnother(final String clientId) {
+		givenVerification(true, List.of(), verifier(JWT_HEADER, List.of()));
+		request.addHeader(JWT_HEADER, jwt(Map.of(ID_CLAIM, clientId)));
+
+		assertThat(resolver(JWT_HEADER).resolve().client()).isEmpty();
+	}
+
 	private CallerResolver resolver(final String headerName) {
 		return new CallerResolver(new AuthorizationProperties(null, "ACCESS_MAPPER", new Client(headerName, ID_CLAIM)), jwtVerificationPropertiesMock);
 	}

@@ -218,7 +218,7 @@ class AuthorizationServiceTest {
 		final var principal = Principal.client("access-loader");
 		when(callerResolverMock.resolve()).thenReturn(new Caller(Optional.of(principal), false, Optional.empty()));
 		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, principal))
-			.thenReturn(new ResourceAccess(List.of(access("NS/user/**", RW)), List.of(), Set.of()));
+			.thenReturn(new ResourceAccess(List.of(access("NS/user/**", RW)), List.of(), false, Set.of()));
 
 		assertForbidden(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, "CLIENT:access-loader", RW),
 			"Caller 'client:access-loader' may not change NS/user/CLIENT:access-loader, which gives access to themselves");
@@ -485,6 +485,17 @@ class AuthorizationServiceTest {
 		verifyCallerLookedUp();
 	}
 
+	@Test
+	void incompleteDelegateEntryDoesNotFallBackToTheClient() {
+		when(callerResolverMock.resolve()).thenReturn(ON_BEHALF_OF_USER);
+		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CLIENT)).thenReturn(new ResourceAccess(List.of(access("NS/**", RW)), List.of(), true, Set.of()));
+		givenUser(Set.of(), access("NS/**", RW));
+
+		assertForbidden(() -> service(ENFORCE).verifyUserAccess(MUNICIPALITY_ID, NAMESPACE, OTHER_USER, RW),
+			"Client 'client:DOMAIN/portal' may not call on behalf of a user for RW access to NS/user/ann01doe");
+		verifyCallerLookedUp();
+	}
+
 	private AuthorizationService service(final Mode mode) {
 		return new AuthorizationService(new AuthorizationProperties(mode, OWN_NAMESPACE, new AuthorizationProperties.Client("x-client-jwt", "sub")), callerResolverMock, accessServiceMock);
 	}
@@ -500,11 +511,11 @@ class AuthorizationServiceTest {
 
 	private void givenClient(final Caller caller, final List<Access> grants, final List<Access> delegations) {
 		when(callerResolverMock.resolve()).thenReturn(caller);
-		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CLIENT)).thenReturn(new ResourceAccess(grants, delegations, Set.of()));
+		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CLIENT)).thenReturn(new ResourceAccess(grants, delegations, !delegations.isEmpty(), Set.of()));
 	}
 
 	private void givenUser(final Set<String> adGroupIds, final Access... grants) {
-		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL)).thenReturn(new ResourceAccess(List.of(grants), List.of(), adGroupIds));
+		when(accessServiceMock.getResourceAccess(MUNICIPALITY_ID, OWN_NAMESPACE, CALLER_PRINCIPAL)).thenReturn(new ResourceAccess(List.of(grants), List.of(), false, adGroupIds));
 	}
 
 	private void verifyCallerLookedUp() {

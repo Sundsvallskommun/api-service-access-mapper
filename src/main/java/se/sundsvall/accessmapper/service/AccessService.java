@@ -105,7 +105,9 @@ public class AccessService {
 
 		final var accessTypes = Stream.concat(groupAccess, userAccess).toList();
 
-		return new ResourceAccess(toAccessOfType(accessTypes, RESOURCE_TYPE), toAccessOfType(accessTypes, DELEGATE_TYPE), adGroupIds);
+		final var isDelegate = accessTypes.stream().anyMatch(accessType -> DELEGATE_TYPE.equals(accessType.getType()));
+
+		return new ResourceAccess(toAccessOfType(accessTypes, RESOURCE_TYPE), toAccessOfType(accessTypes, DELEGATE_TYPE), isDelegate, adGroupIds);
 	}
 
 	private static List<Access> toAccessOfType(final List<AccessTypeEntity> accessTypes, final String type) {
