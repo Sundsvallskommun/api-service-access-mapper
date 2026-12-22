@@ -1,0 +1,16 @@
+[
+	{
+		"groupId": "LOCAL STORED USER ACCESS",
+		"accessByType": [
+			{
+				"type": "label",
+				"access": [
+					{
+						"pattern": "FA/**",
+						"accessLevel": "R"
+					}
+				]
+			}
+		]
+	}
+]

@@ -1,0 +1,14 @@
+{
+	"userId": "client:PERSONAL/access-loader",
+	"accessByType": [
+		{
+			"type": "resource",
+			"access": [
+				{
+					"pattern": "NAMESPACE-1/user/**",
+					"accessLevel": "RW"
+				}
+			]
+		}
+	]
+}

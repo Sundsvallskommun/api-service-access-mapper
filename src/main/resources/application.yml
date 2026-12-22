@@ -29,6 +29,19 @@ integration:
     readTimeout: 30
     domain: personal
 
+# Access control of the access configuration endpoints (/{municipalityId}/{namespace}/access-config/**).
+# mode: 'OFF' | 'LOG' | 'ENFORCE' - quoted, as unquoted OFF is read as a boolean. Set per environment.
+authorization:
+  mode: 'OFF'
+  namespace: ACCESS_MAPPER
+  client:
+    # header-name: the header holding the JWT that identifies the calling system. Set per environment, and required
+    # when mode is LOG or ENFORCE. Only trusted when it is one of dept44's verifiers
+    # (dept44.jwt-verification.verifiers.*.header-name) and verification is enabled.
+    #
+    # The claim holding the id of the calling system. The id is used unchanged, and its rights are stored as client:<id>.
+    id-claim: sub
+
 resilience4j:
   circuitbreaker:
     instances:

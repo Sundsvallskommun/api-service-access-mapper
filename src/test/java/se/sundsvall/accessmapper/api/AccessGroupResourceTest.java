@@ -89,7 +89,7 @@ class AccessGroupResourceTest {
 	@Test
 	void getAccessGroup() {
 		// Arrange
-		final var accessGroup = new AccessGroup();
+		final var accessGroup = AccessGroup.create().withGroupId("550e8400-e29b-41d4-a716-446655440000");
 
 		when(accessGroupServiceMock.getAccessGroup(MUNICIPALITY_ID, NAMESPACE, ID)).thenReturn(accessGroup);
 
@@ -111,7 +111,7 @@ class AccessGroupResourceTest {
 	@Test
 	void createAccessGroup() {
 		// Arrange
-		final var accessGroup = new AccessGroup();
+		final var accessGroup = AccessGroup.create().withGroupId("550e8400-e29b-41d4-a716-446655440000");
 
 		// Act
 		webTestClient.post().uri(builder -> builder.path(PATH)
@@ -132,7 +132,7 @@ class AccessGroupResourceTest {
 	@Test
 	void updateAccessGroup() {
 		// Arrange
-		final var accessGroup = new AccessGroup();
+		final var accessGroup = AccessGroup.create().withGroupId("550e8400-e29b-41d4-a716-446655440000");
 
 		// Act
 		webTestClient.put().uri(builder -> builder.path(PATH.concat("/{id}"))

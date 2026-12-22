@@ -1,14 +1,18 @@
 package se.sundsvall.accessmapper.api.model;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.Objects;
+import se.sundsvall.accessmapper.api.validation.ValidIdentifier;
 
 @Schema(description = "Access group model")
 public class AccessGroup {
 	@Schema(description = "Access group id", examples = "550e8400-e29b-41d4-a716-446655440000", accessMode = Schema.AccessMode.READ_ONLY)
 	private String id;
-	@Schema(description = "Access group", examples = "G1")
+	@Schema(description = "Access group: the GUID of the AD group", examples = "550e8400-e29b-41d4-a716-446655440000")
+	@NotNull
+	@ValidIdentifier
 	private String groupId;
 	@Schema(description = "Access by type")
 	private List<AccessType> accessByType;

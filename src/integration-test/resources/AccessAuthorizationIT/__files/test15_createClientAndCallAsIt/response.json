@@ -1,0 +1,34 @@
+[
+	{
+		"id": "33333333-3333-3333-3333-333333333333",
+		"userId": "joe01doe",
+		"origin": "MANUAL",
+		"accessByType": [
+			{
+				"type": "label",
+				"access": [
+					{
+						"pattern": "FA/**",
+						"accessLevel": "R"
+					}
+				]
+			}
+		]
+	},
+	{
+		"id": "44444444-4444-4444-4444-444444444444",
+		"userId": "admin01",
+		"origin": "MANUAL",
+		"accessByType": [
+			{
+				"type": "label",
+				"access": [
+					{
+						"pattern": "FA/**",
+						"accessLevel": "RW"
+					}
+				]
+			}
+		]
+	}
+]
